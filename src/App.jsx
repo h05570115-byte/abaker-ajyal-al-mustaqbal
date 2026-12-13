@@ -1,1422 +1,1461 @@
-import React, 
-
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Sparkles,
-  Trophy,
-  Timer,
-  Radio,
-  CheckCircle2,
-  XCircle,
-  Lightbulb,
-  RotateCcw,
-  PlusCircle,
-  ShieldCheck,
-  Wifi,
-  WifiOff,
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from './supabaseClient.js';
+import { questions } from './questions.js';
+import { 
+  Shield, 
+  Sparkles, 
+  CheckCircle2, 
+  ChevronRight, 
+  RotateCcw, 
+  UserCheck, 
+  Award,
+  AlertCircle,
   Lock,
-  Unlock,
-  Pencil,
-  Trash2,
-  Image as ImageIcon,
-  Save,
-  Layers,
+  ArrowRight,
+  Compass,
+  Users,
   BookOpen,
-  Repeat,
+  Star,
+  Download,
+  Share2,
+  Eye,
+  LogOut,
+  FileText,
+  TrendingUp,
+  Search,
+  Filter,
+  Trash2,
+  Check
 } from 'lucide-react';
 
-import {
-  supabase,
-  isSupabaseConfigured,
-  uploadQuestionImage,
-} from './supabaseClient.js';
-
-import {
-  QUESTION_POINTS,
-  DEFAULT_COMPETITION_SETTINGS,
-  DEFAULT_STAGES,
-  DEFAULT_QUESTIONS,
-} from './questions.js';
-
-const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
-
-const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
-
-function normalizeHierarchy(stageRows, questionRows) {
-  const baseStages = DEFAULT_STAGES.map((st) => ({
-    ...st,
-    subjects: st.subjects.map((sub) => ({ ...sub })),
-  }));
-
-  if (Array.isArray(stageRows) && stageRows.length > 0) {
-    for (const row of stageRows) {
-      const sNum = Number(row.stage_number);
-      const targetStage = baseStages.find((s) => s.stage_number === sNum);
-      if (targetStage && typeof row.name === 'string' && row.name.trim()) {
-        targetStage.name = row.name.trim();
-      }
-      if (targetStage && Array.isArray(row.subjects)) {
-        for (const subRow of row.subjects) {
-          const mNum = Number(subRow.subject_number);
-          const targetSub = targetStage.subjects.find((m) => m.subject_number === mNum);
-          if (targetSub && typeof subRow.name === 'string' && subRow.name.trim()) {
-            targetSub.name = subRow.name.trim();
-          }
-        }
-      }
+// --- دوال مساعدة لألوان السمات ---
+const getThemeClasses = (color) => {
+  const map = {
+    emerald: {
+      bgSoft: 'bg-emerald-50',
+      text: 'text-emerald-700',
+      textBold: 'text-emerald-900',
+      border: 'border-emerald-200',
+      badge: 'bg-emerald-100 text-emerald-800',
+      button: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+      bar: 'bg-emerald-500',
+      ring: 'ring-emerald-500/20',
+      lightBorder: 'border-emerald-100'
+    },
+    amber: {
+      bgSoft: 'bg-amber-50',
+      text: 'text-amber-700',
+      textBold: 'text-amber-900',
+      border: 'border-amber-200',
+      badge: 'bg-amber-100 text-amber-800',
+      button: 'bg-amber-600 hover:bg-amber-700 text-white',
+      bar: 'bg-amber-500',
+      ring: 'ring-amber-500/20',
+      lightBorder: 'border-amber-100'
+    },
+    sky: {
+      bgSoft: 'bg-sky-50',
+      text: 'text-sky-700',
+      textBold: 'text-sky-900',
+      border: 'border-sky-200',
+      badge: 'bg-sky-100 text-sky-800',
+      button: 'bg-sky-600 hover:bg-sky-700 text-white',
+      bar: 'bg-sky-500',
+      ring: 'ring-sky-500/20',
+      lightBorder: 'border-sky-100'
+    },
+    indigo: {
+      bgSoft: 'bg-indigo-50',
+      text: 'text-indigo-700',
+      textBold: 'text-indigo-900',
+      border: 'border-indigo-200',
+      badge: 'bg-indigo-100 text-indigo-800',
+      button: 'bg-indigo-600 hover:bg-indigo-700 text-white',
+      bar: 'bg-indigo-500',
+      ring: 'ring-indigo-500/20',
+      lightBorder: 'border-indigo-100'
+    },
+    rose: {
+      bgSoft: 'bg-rose-50',
+      text: 'text-rose-700',
+      textBold: 'text-rose-900',
+      border: 'border-rose-200',
+      badge: 'bg-rose-100 text-rose-800',
+      button: 'bg-rose-600 hover:bg-rose-700 text-white',
+      bar: 'bg-rose-500',
+      ring: 'ring-rose-500/20',
+      lightBorder: 'border-rose-100'
+    },
+    violet: {
+      bgSoft: 'bg-violet-50',
+      text: 'text-violet-700',
+      textBold: 'text-violet-900',
+      border: 'border-violet-200',
+      badge: 'bg-violet-100 text-violet-800',
+      button: 'bg-violet-600 hover:bg-violet-700 text-white',
+      bar: 'bg-violet-500',
+      ring: 'ring-violet-500/20',
+      lightBorder: 'border-violet-100'
     }
-  }
+  };
+  return map[color] || map.emerald;
+};
 
-  const normalizedQuestions = (
-    Array.isArray(questionRows) && questionRows.length > 0 ? questionRows : DEFAULT_QUESTIONS
-  ).map((q, idx) => {
-    const stageNum = Math.min(12, Math.max(1, Number(q.stage_number) || 1));
-    const subjectNum = Math.min(6, Math.max(1, Number(q.subject_number) || 1));
-    const roundNum = Number(q.round_number) === 2 ? 2 : 1;
-    const stObj = baseStages[stageNum - 1];
-    const subObj = stObj?.subjects[subjectNum - 1];
-    const opts = Array.isArray(q.options)
-      ? q.options.map((o) => String(o)).filter(Boolean)
-      : ['الخيار 1', 'الخيار 2'];
-    const safeOpts = opts.length >= 2 ? opts : ['الخيار 1', 'الخيار 2'];
-    const safeCorrect = Math.min(
-      Math.max(0, Number(q.correct_index) || 0),
-      safeOpts.length - 1
-    );
+// --- بيانات الأبعاد الستة والمقاييس المعيارية ---
+const DIMENSIONS = [
+  {
+    id: 'faith_values',
+    name: 'القيم والاتزان الروحي',
+    shortName: 'القيم والروح',
+    color: 'emerald',
+    description: 'الوضوح القيمي، السلام الداخلي، والانضباط الأخلاقي في القرارات اليومية.',
+    iconName: 'Compass'
+  },
+  {
+    id: 'family_bonding',
+    name: 'الترابط الأسري والاجتماعي',
+    shortName: 'الأسرة والمجتمع',
+    color: 'amber',
+    description: 'جودة التواصل مع الوالدين والإخوة، والانتماء الإيجابي، والقدرة على بناء علاقات صحية.',
+    iconName: 'Users'
+  },
+  {
+    id: 'learning_curiosity',
+    name: 'الشغف المعرفي والتعلم الذاتي',
+    shortName: 'المعرفة والتعلم',
+    color: 'sky',
+    description: 'حب الاستكشاف، القراءة والبحث خارج المقرر، وتنمية المهارات بأسلوب ذاتي.',
+    iconName: 'BookOpen'
+  },
+  {
+    id: 'self_leadership',
+    name: 'القيادة الذاتية وإدارة الوقت',
+    shortName: 'القيادة والوقت',
+    color: 'indigo',
+    description: 'تحمل المسؤولية، تنظيم الأولويات، وتحويل الأفكار إلى خطوات عملية مستمرة.',
+    iconName: 'TrendingUp'
+  },
+  {
+    id: 'resilience_emotion',
+    name: 'المرونة النفسية والذكاء العاطفي',
+    shortName: 'المرونة والعاطفة',
+    color: 'rose',
+    description: 'فهم المشاعر وإدارتها بهدوء، والتعامل الإيجابي مع الضغوط والتحديات.',
+    iconName: 'Shield'
+  },
+  {
+    id: 'future_vision',
+    name: 'الرؤية المستقبلية والمبادرة',
+    shortName: 'الرؤية والمبادرة',
+    color: 'violet',
+    description: 'وضوح الطموح، استشراف الفرص، والمبادرة لصنع أثر نافع في محيطك.',
+    iconName: 'Sparkles'
+  }
+];
+
+const AGE_GROUPS = [
+  { id: '10-12', label: '10 – 12 سنة', subtitle: 'مرحلة التأسيس والاستكشاف' },
+  { id: '13-15', label: '13 – 15 سنة', subtitle: 'مرحلة تشكل الهوية والمهارات' },
+  { id: '16-18', label: '16 – 18 سنة', subtitle: 'مرحلة الاستعداد للجامعة والرسالة' }
+];
+
+const GENDERS = [
+  { id: 'male', label: 'ذكر' },
+  { id: 'female', label: 'أنثى' }
+];
+
+const ADMIN_ACCESS_CODE = 'AJYAL2026';
+
+// --- دوال التحليل والحساب ---
+function analyzeAssessment(answers, ageGroup) {
+  const dimensionTotals = {};
+  const dimensionCounts = {};
+
+  DIMENSIONS.forEach((dim) => {
+    dimensionTotals[dim.id] = 0;
+    dimensionCounts[dim.id] = 0;
+  });
+
+  questions.forEach((q) => {
+    const val = answers[q.id];
+    if (typeof val === 'number') {
+      dimensionTotals[q.dimension] += val;
+      dimensionCounts[q.dimension] += 1;
+    }
+  });
+
+  const dimensionScores = DIMENSIONS.map((dim) => {
+    const count = dimensionCounts[dim.id] || 1;
+    const rawTotal = dimensionTotals[dim.id] || 0;
+    const maxPossible = count * 4;
+    const percentage = Math.round((rawTotal / maxPossible) * 100);
+    const average = Number((rawTotal / count).toFixed(2));
+
+    let level = 'ناشئ';
+    let levelBadge = 'يحتاج تأسيساً وتوجيهًا لطيفًا';
+    if (percentage >= 80) {
+      level = 'متقدم ومُلهم';
+      levelBadge = 'نقطة قوة بارزة يمكن البناء عليها';
+    } else if (percentage >= 60) {
+      level = 'متوازن وقابل للنمو';
+      levelBadge = 'أساس جيد مع فرص واضحة للتطوير';
+    } else if (percentage >= 40) {
+      level = 'في طور التشكل';
+      levelBadge = 'يستفيد من خطوات عملية منتظمة';
+    }
 
     return {
-      id: q.id || `q-${stageNum}-${subjectNum}-${roundNum}-${idx + 1}`,
-      stage_number: stageNum,
-      subject_number: subjectNum,
-      round_number: roundNum,
-      category: subObj?.name || q.category || `المادة ${subjectNum}`,
-      difficulty: q.difficulty || (roundNum === 1 ? 'متوسط' : 'تحدي'),
-      points: QUESTION_POINTS,
-      question_text: q.question_text || '',
-      options: safeOpts,
-      correct_index: safeCorrect,
-      hint: q.hint || '',
-      image_url: q.image_url || '',
+      ...dim,
+      rawTotal,
+      maxPossible,
+      percentage,
+      average,
+      level,
+      levelBadge
     };
   });
 
-  return { stages: baseStages, questions: normalizedQuestions };
+  const overallPercentage = Math.round(
+    dimensionScores.reduce((acc, item) => acc + item.percentage, 0) / dimensionScores.length
+  );
+
+  const sortedByScore = [...dimensionScores].sort((a, b) => b.percentage - a.percentage);
+  const topStrengths = sortedByScore.slice(0, 2);
+  const growthAreas = [...dimensionScores].sort((a, b) => a.percentage - b.percentage).slice(0, 2);
+
+  let archetype = {
+    title: 'المستكشف المتوازن',
+    summary:
+      'تُظهر نتائجك حضورًا متقاربًا عبر الجوانب الشخصية والمعرفية، مع استعداد جيد لتطوير أدواتك خطوة بخطوة.',
+    advice:
+      'اختر عادة أسبوعية واحدة واضحة في أكثر محور يحتاج إلى دعم، واجعلها جزءًا ثابتًا من جدولك.'
+  };
+
+  if (overallPercentage >= 80) {
+    archetype = {
+      title: 'القائد الصاعد صاحب الأثر',
+      summary:
+        'تمتلك وعيًا ناضجًا بالنسبة لفئتك العمرية، وتجمع بين وضوح القيم، والقدرة على المبادرة، وحسن إدارة الذات.',
+      advice:
+        'انتقل من التطوير الفردي إلى المشاركة وصناعة الأثر؛ فوجودك يمكن أن يُلهم من حولك في الأسرة أو المدرسة أو الفريق.'
+    };
+  } else if (topStrengths[0]?.id === 'learning_curiosity' && topStrengths[1]?.id === 'future_vision') {
+    archetype = {
+      title: 'الباحث الطموح وصانع الأفكار',
+      summary:
+        'تبرز لديك الرغبة في الفهم واستشراف المستقبل، مما يمنحك قدرة عالية على توليد أفكار جديدة وتعلم ما يهمك.',
+      advice:
+        'اربط أفكارك وطموحك بخطوات صغيرة قابلة للتنفيذ خلال الأسبوع نفسه حتى لا تبقى مجرد تصورات ذهنية.'
+    };
+  } else if (topStrengths[0]?.id === 'family_bonding' || topStrengths[0]?.id === 'resilience_emotion') {
+    archetype = {
+      title: 'القلب المتزن وصانع الانسجام',
+      summary:
+        'تتميز بوعي وجداني وقدرة على التواصل الإيجابي والاتزان عند المواقف اليومية، وهي ركيزة قوية للنمو القيادي.',
+      advice:
+        'استثمر هذا الاتزان النفسي والاجتماعي في بناء انضباط ذاتي أعمق وتجربة مبادرات جديدة خارج منطقة الراحة.'
+    };
+  } else if (topStrengths[0]?.id === 'self_leadership' || topStrengths[0]?.id === 'faith_values') {
+    archetype = {
+      title: 'صاحب المبدأ والانضباط',
+      summary:
+        'تظهر لديك مرجعية قيمية واضحة وحرص على الالتزام والمسؤولية، وهو ما يمنح خطواتك ثباتًا وموثوقية.',
+      advice:
+        'عزّز هذا الثبات بالمرونة عند تغير الظروف، وبالانفتاح على تجارب معرفية واجتماعية تثري رؤيتك.'
+    };
+  }
+
+  const actionPlan = growthAreas.map((area, idx) => {
+    const plansByDim = {
+      faith_values: 'خصّص 10 دقائق يوميًا قبل النوم لمراجعة سلوكك اليومي وتحديد قيمة واحدة تركز عليها غدًا.',
+      family_bonding: 'ابدأ حوارًا هادئًا ومباشرًا مع أحد والديك أو أفراد أسرتك هذا الأسبوع حول اهتماماتك أو خططك.',
+      learning_curiosity: 'اختر موضوعًا واحدًا يثير فضولك خارج الدراسة، واقرأ أو شاهد عنه 20 دقيقة ثلاث مرات أسبوعيًا.',
+      self_leadership: 'دوّن 3 مهام أساسية فقط لكل يوم، وأنجز أهمها قبل الانشغال بالمشتتات أو الشاشات.',
+      resilience_emotion: 'عند الشعور بالضغط أو الغضب، خذ نفسًا عميقًا وسمِّ شعورك بوضوح قبل اتخاذ أي رد فعل.',
+      future_vision: 'اكتب هدفًا عمليًا واحدًا تتمنى تحقيقه خلال 30 يومًا، وقسّمه إلى 4 خطوات أسبوعية بسيطة.'
+    };
+
+    return {
+      stepNumber: idx + 1,
+      dimensionName: area.name,
+      percentage: area.percentage,
+      action: plansByDim[area.id] || 'ضع هدفًا أسبوعيًا واضحًا وقابلًا للقياس في هذا المحور.'
+    };
+  });
+
+  return {
+    ageGroup,
+    overallPercentage,
+    dimensionScores,
+    topStrengths,
+    growthAreas,
+    archetype,
+    actionPlan
+  };
 }
 
-export default function App() {
-  const [settings, setSettings] = useState(DEFAULT_COMPETITION_SETTINGS);
-  const [stages, setStages] = useState(DEFAULT_STAGES);
-  const [questions, setQuestions] = useState(DEFAULT_QUESTIONS);
-
-  const [selectedStageNum, setSelectedStageNum] = useState(1);
-  const [selectedSubjectNum, setSelectedSubjectNum] = useState(1);
-  const [selectedRoundNum, setSelectedRoundNum] = useState(1);
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  // الإجابة المختارة من المتسابق فقط؛ لا يتم كشف الإجابة الصحيحة قبل الإجابة
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [score, setScore] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [showHint, setShowHint] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(DEFAULT_COMPETITION_SETTINGS.question_duration_sec);
-
-  const [realtimeStatus, setRealtimeStatus] = useState(
-    isSupabaseConfigured
-      ? 'جاري الاتصال بـ Supabase...'
-      : 'الوضع المحلي (أضف VITE_SUPABASE_PUBLISHABLE_KEY في متغيرات البيئة)'
-  );
-
-  // صلاحيات الإدارة للمديرة فقط؛ المتسابقون للعرض والإجابة فقط
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [showAdminModal, setShowAdminModal] = useState(false);
-  const [adminPassInput, setAdminPassInput] = useState('');
-  const [adminError, setAdminError] = useState('');
-
-  // إعدادات المسابقة والأسماء للمديرة فقط
-  const [settingsDraft, setSettingsDraft] = useState({
-    title: DEFAULT_COMPETITION_SETTINGS.title,
-    subtitle: DEFAULT_COMPETITION_SETTINGS.subtitle,
-    announcement: DEFAULT_COMPETITION_SETTINGS.announcement,
-    accepting_answers: DEFAULT_COMPETITION_SETTINGS.accepting_answers,
-    question_duration_sec: DEFAULT_COMPETITION_SETTINGS.question_duration_sec,
-  });
-
-  const [stageNameDraft, setStageNameDraft] = useState(DEFAULT_STAGES[0].name);
-  const [subjectNameDraft, setSubjectNameDraft] = useState(DEFAULT_STAGES[0].subjects[0].name);
-
-  const [showQuestionForm, setShowQuestionForm] = useState(false);
-  const [editingQuestionId, setEditingQuestionId] = useState(null);
-  const [questionForm, setQuestionForm] = useState({
-    stage_number: 1,
-    subject_number: 1,
-    round_number: 1,
-    difficulty: 'متوسط',
-    question_text: '',
-    options: ['', '', '', ''],
-    correct_index: 0,
-    hint: '',
-    image_url: '',
-  });
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [saveMessage, setSaveMessage] = useState('');
-
-  const currentStage = useMemo(
-    () => stages.find((s) => s.stage_number === selectedStageNum) || stages[0],
-    [stages, selectedStageNum]
-  );
-
-  const currentSubject = useMemo(
-    () =>
-      currentStage?.subjects.find((m) => m.subject_number === selectedSubjectNum) ||
-      currentStage?.subjects[0],
-    [currentStage, selectedSubjectNum]
-  );
-
-  useEffect(() => {
-    if (currentStage) {
-      setStageNameDraft(currentStage.name);
-    }
-    if (currentSubject) {
-      setSubjectNameDraft(currentSubject.name);
-    }
-  }, [currentStage, currentSubject]);
-
-  useEffect(() => {
-    setSettingsDraft({
-      title: settings.title || DEFAULT_COMPETITION_SETTINGS.title,
-      subtitle: settings.subtitle || DEFAULT_COMPETITION_SETTINGS.subtitle,
-      announcement: settings.announcement || '',
-      accepting_answers: Boolean(settings.accepting_answers),
-      question_duration_sec: Number(settings.question_duration_sec) || 25,
-    });
-  }, [settings]);
-
-  const roundQuestions = useMemo(() => {
-    return questions.filter(
-      (q) =>
-        q.stage_number === selectedStageNum &&
-        q.subject_number === selectedSubjectNum &&
-        q.round_number === selectedRoundNum
-    );
-  }, [questions, selectedStageNum, selectedSubjectNum, selectedRoundNum]);
-
-  useEffect(() => {
-    if (currentIndex >= roundQuestions.length) {
-      setCurrentIndex(0);
-    }
-  }, [roundQuestions.length, currentIndex]);
-
-  const activeQuestion = roundQuestions[currentIndex] || null;
-  const hasAnswered = selectedOption !== null;
-
-  async function refreshFromSupabase(mountedRef = { current: true }) {
-    if (!supabase) return;
-
-    const [{ data: settingsRows }, { data: stageRows }, { data: questionRows }] =
-      await Promise.all([
-        supabase.from('competition_settings').select('*').limit(1),
-        supabase.from('competition_stages').select('*').order('stage_number', { ascending: true }),
-        supabase.from('competition_questions').select('*').order('created_at', { ascending: true }),
-      ]);
-
-    if (!mountedRef.current) return;
-
-    if (settingsRows && settingsRows.length > 0) {
-      const remoteSettings = { ...DEFAULT_COMPETITION_SETTINGS, ...settingsRows[0] };
-      setSettings(remoteSettings);
-      if (typeof remoteSettings.question_duration_sec === 'number') {
-        setTimeLeft(remoteSettings.question_duration_sec);
-      }
-      if (typeof remoteSettings.active_stage_index === 'number') {
-        setSelectedStageNum(Math.min(12, Math.max(1, remoteSettings.active_stage_index + 1)));
-      }
-      if (typeof remoteSettings.active_subject_index === 'number') {
-        setSelectedSubjectNum(Math.min(6, Math.max(1, remoteSettings.active_subject_index + 1)));
-      }
-      if (remoteSettings.active_round_number === 1 || remoteSettings.active_round_number === 2) {
-        setSelectedRoundNum(remoteSettings.active_round_number);
-      }
-      if (typeof remoteSettings.active_question_index === 'number') {
-        setCurrentIndex(Math.max(0, remoteSettings.active_question_index));
-      }
-    }
-
-    const { stages: mergedStages, questions: mergedQuestions } = normalizeHierarchy(
-      stageRows,
-      questionRows
-    );
-    setStages(mergedStages);
-    setQuestions(mergedQuestions);
+// --- مكون أيقونة البعد ---
+function DimensionIcon({ name, className = 'w-5 h-5' }) {
+  switch (name) {
+    case 'Compass':
+      return <Compass className={className} />;
+    case 'Users':
+      return <Users className={className} />;
+    case 'BookOpen':
+      return <BookOpen className={className} />;
+    case 'TrendingUp':
+      return <TrendingUp className={className} />;
+    case 'Shield':
+      return <Shield className={className} />;
+    case 'Sparkles':
+    default:
+      return <Sparkles className={className} />;
   }
+}
 
-  useEffect(() => {
-    const mountedRef = { current: true };
-    if (!supabase) {
-      return () => {
-        mountedRef.current = false;
-      };
-    }
+// --- مكون الرسم البياني الراداري السداسي ---
+function RadarChart({ data }) {
+  const size = 320;
+  const center = size / 2;
+  const maxRadius = 112;
+  const levels = [0.25, 0.5, 0.75, 1];
+  const angleSlice = (Math.PI * 2) / data.length;
 
-    refreshFromSupabase(mountedRef);
-
-    const channel = supabase
-      .channel('abaker-ajyal-full-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'competition_settings' },
-        (payload) => {
-          if (!mountedRef.current || !payload.new) return;
-          const updated = { ...DEFAULT_COMPETITION_SETTINGS, ...payload.new };
-          setSettings(updated);
-          if (typeof updated.question_duration_sec === 'number') {
-            setTimeLeft(updated.question_duration_sec);
-          }
-          if (typeof updated.active_stage_index === 'number') {
-            setSelectedStageNum(Math.min(12, Math.max(1, updated.active_stage_index + 1)));
-          }
-          if (typeof updated.active_subject_index === 'number') {
-            setSelectedSubjectNum(Math.min(6, Math.max(1, updated.active_subject_index + 1)));
-          }
-          if (updated.active_round_number === 1 || updated.active_round_number === 2) {
-            setSelectedRoundNum(updated.active_round_number);
-          }
-          if (typeof updated.active_question_index === 'number') {
-            setCurrentIndex(Math.max(0, updated.active_question_index));
-            setSelectedOption(null);
-            setShowHint(false);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'competition_stages' },
-        () => {
-          refreshFromSupabase(mountedRef);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'competition_questions' },
-        () => {
-          refreshFromSupabase(mountedRef);
-        }
-      )
-      .subscribe((status) => {
-        if (!mountedRef.current) return;
-        if (status === 'SUBSCRIBED') {
-          setRealtimeStatus('متصل لحظياً بـ Supabase Realtime');
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setRealtimeStatus('تعذر الاتصال اللحظي — تحقق من إعدادات Realtime');
-        }
-      });
-
-    return () => {
-      mountedRef.current = false;
-      supabase.removeChannel(channel);
+  const getPoint = (index, ratio) => {
+    const angle = index * angleSlice - Math.PI / 2;
+    const r = maxRadius * ratio;
+    return {
+      x: center + r * Math.cos(angle),
+      y: center + r * Math.sin(angle)
     };
-  }, []);
+  };
 
-  // مؤقت السؤال بدون أي مكافآت زمنية أو نقاط إضافية
-  useEffect(() => {
-    if (!settings.is_live || !settings.accepting_answers || hasAnswered || !activeQuestion) {
-      return;
-    }
-    if (timeLeft <= 0) return;
-
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [settings.is_live, settings.accepting_answers, hasAnswered, timeLeft, activeQuestion]);
-
-  const progressPercent = useMemo(() => {
-    if (!roundQuestions.length) return 0;
-    return Math.round(((currentIndex + 1) / roundQuestions.length) * 100);
-  }, [currentIndex, roundQuestions.length]);
-
-  function handleSelectOption(idx) {
-    if (!activeQuestion || hasAnswered || !settings.accepting_answers || timeLeft <= 0) {
-      return;
-    }
-    setSelectedOption(idx);
-    if (idx === activeQuestion.correct_index) {
-      // 5 نقاط ثابتة فقط بدون أي نقاط إضافية أو مكافآت وقت
-      setScore((prev) => prev + QUESTION_POINTS);
-      setStreak((prev) => prev + 1);
-    } else {
-      setStreak(0);
-    }
-  }
-
-  function handleNextQuestion() {
-    if (!roundQuestions.length) return;
-    const nextIdx = (currentIndex + 1) % roundQuestions.length;
-    setCurrentIndex(nextIdx);
-    setSelectedOption(null);
-    setShowHint(false);
-    setTimeLeft(settings.question_duration_sec || 25);
-  }
-
-  function handleResetGame() {
-    setCurrentIndex(0);
-    setSelectedOption(null);
-    setScore(0);
-    setStreak(0);
-    setShowHint(false);
-    setTimeLeft(settings.question_duration_sec || 25);
-    setSaveMessage('');
-  }
-
-  function handleAdminUnlockSubmit(e) {
-    e.preventDefault();
-    if (adminPassInput.trim() === ADMIN_PASSCODE) {
-      setIsAdmin(true);
-      setShowAdminModal(false);
-      setAdminPassInput('');
-      setAdminError('');
-      setSaveMessage('تم تفعيل وضع الإدارة للمديرة.');
-    } else {
-      setAdminError('رمز الإدارة غير صحيح.');
-    }
-  }
-
-  async function handleSaveSettings(e) {
-    e.preventDefault();
-    if (!isAdmin) return;
-    const nextSettings = {
-      ...settings,
-      title: settingsDraft.title.trim() || DEFAULT_COMPETITION_SETTINGS.title,
-      subtitle: settingsDraft.subtitle.trim() || DEFAULT_COMPETITION_SETTINGS.subtitle,
-      announcement: settingsDraft.announcement.trim(),
-      accepting_answers: Boolean(settingsDraft.accepting_answers),
-      question_duration_sec: Math.max(5, Number(settingsDraft.question_duration_sec) || 25),
-      updated_at: new Date().toISOString(),
-    };
-    setSettings(nextSettings);
-    setTimeLeft(nextSettings.question_duration_sec);
-
-    if (supabase) {
-      const { error } = await supabase
-        .from('competition_settings')
-        .upsert(nextSettings, { onConflict: 'id' });
-      if (error) {
-        setSaveMessage(`تم التحديث محلياً؛ تعذر الحفظ في Supabase: ${error.message}`);
-        return;
-      }
-    }
-    setSaveMessage('تم حفظ إعدادات المسابقة ومزامنتها لحظياً.');
-  }
-
-  async function persistStageAndSubjects(updatedStageObj) {
-    setStages((prev) =>
-      prev.map((st) => (st.stage_number === updatedStageObj.stage_number ? updatedStageObj : st))
-    );
-    setQuestions((prev) =>
-      prev.map((q) => {
-        if (q.stage_number !== updatedStageObj.stage_number) return q;
-        const matchedSub = updatedStageObj.subjects.find(
-          (m) => m.subject_number === q.subject_number
-        );
-        return matchedSub ? { ...q, category: matchedSub.name } : q;
-      })
-    );
-
-    if (supabase) {
-      const { error } = await supabase.from('competition_stages').upsert(
-        {
-          id: updatedStageObj.id,
-          stage_number: updatedStageObj.stage_number,
-          name: updatedStageObj.name,
-          subjects: updatedStageObj.subjects,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'stage_number' }
-      );
-      if (error) {
-        setSaveMessage(`تعذر حفظ الاسم في Supabase: ${error.message}`);
-        return;
-      }
-    }
-    setSaveMessage('تم حفظ التسمية الجديدة ومزامنتها مع قاعدة البيانات.');
-  }
-
-  async function handleSaveStageName(e) {
-    e.preventDefault();
-    if (!isAdmin || !currentStage || !stageNameDraft.trim()) return;
-    const updatedStage = {
-      ...currentStage,
-      name: stageNameDraft.trim(),
-    };
-    await persistStageAndSubjects(updatedStage);
-  }
-
-  async function handleSaveSubjectName(e) {
-    e.preventDefault();
-    if (!isAdmin || !currentStage || !currentSubject || !subjectNameDraft.trim()) return;
-    const updatedSubjects = currentStage.subjects.map((sub) =>
-      sub.subject_number === currentSubject.subject_number
-        ? { ...sub, name: subjectNameDraft.trim() }
-        : sub
-    );
-    const updatedStage = {
-      ...currentStage,
-      subjects: updatedSubjects,
-    };
-    await persistStageAndSubjects(updatedStage);
-  }
-
-  function openNewQuestionModal() {
-    if (!isAdmin) return;
-    setEditingQuestionId(null);
-    setQuestionForm({
-      stage_number: selectedStageNum,
-      subject_number: selectedSubjectNum,
-      round_number: selectedRoundNum,
-      difficulty: selectedRoundNum === 1 ? 'متوسط' : 'تحدي',
-      question_text: '',
-      options: ['', '', '', ''],
-      correct_index: 0,
-      hint: '',
-      image_url: '',
-    });
-    setShowQuestionForm(true);
-    setSaveMessage('');
-  }
-
-  function openEditQuestionModal(q) {
-    if (!isAdmin || !q) return;
-    const paddedOptions = [0, 1, 2, 3].map((i) => q.options[i] || '');
-    setEditingQuestionId(q.id);
-    setQuestionForm({
-      stage_number: q.stage_number,
-      subject_number: q.subject_number,
-      round_number: q.round_number,
-      difficulty: q.difficulty || 'متوسط',
-      question_text: q.question_text || '',
-      options: paddedOptions,
-      correct_index: q.correct_index || 0,
-      hint: q.hint || '',
-      image_url: q.image_url || '',
-    });
-    setShowQuestionForm(true);
-    setSaveMessage('');
-  }
-
-  async function handleQuestionImageChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (supabase) {
-      setUploadingImage(true);
-      const { publicUrl, error } = await uploadQuestionImage(file);
-      setUploadingImage(false);
-      if (error || !publicUrl) {
-        setSaveMessage(
-          `تعذر رفع الصورة إلى Supabase Storage: ${error?.message || 'تأكد من إنشاء bucket باسم question-images'}`
-        );
-        return;
-      }
-      setQuestionForm((prev) => ({ ...prev, image_url: publicUrl }));
-      setSaveMessage('تم رفع صورة السؤال بنجاح.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setQuestionForm((prev) => ({ ...prev, image_url: reader.result }));
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function handleSaveQuestion(e) {
-    e.preventDefault();
-    if (!isAdmin) return;
-
-    const cleanedOptions = questionForm.options.map((o) => o.trim()).filter(Boolean);
-    if (!questionForm.question_text.trim() || cleanedOptions.length < 2) {
-      setSaveMessage('يرجى كتابة نص السؤال وخيارين على الأقل.');
-      return;
-    }
-
-    const sNum = Number(questionForm.stage_number) || 1;
-    const mNum = Number(questionForm.subject_number) || 1;
-    const rNum = Number(questionForm.round_number) === 2 ? 2 : 1;
-    const stObj = stages.find((s) => s.stage_number === sNum);
-    const subObj = stObj?.subjects.find((m) => m.subject_number === mNum);
-
-    const payloadItem = {
-      id: editingQuestionId || `q-s${sNum}-m${mNum}-r${rNum}-${Date.now()}`,
-      stage_number: sNum,
-      subject_number: mNum,
-      round_number: rNum,
-      category: subObj?.name || `المادة ${mNum}`,
-      difficulty: questionForm.difficulty || 'متوسط',
-      points: QUESTION_POINTS,
-      question_text: questionForm.question_text.trim(),
-      options: cleanedOptions,
-      correct_index: Math.min(
-        Math.max(0, Number(questionForm.correct_index) || 0),
-        cleanedOptions.length - 1
-      ),
-      hint: questionForm.hint.trim(),
-      image_url: questionForm.image_url.trim(),
-    };
-
-    if (editingQuestionId) {
-      setQuestions((prev) => prev.map((item) => (item.id === editingQuestionId ? payloadItem : item)));
-      if (supabase) {
-        const { error } = await supabase
-          .from('competition_questions')
-          .update(payloadItem)
-          .eq('id', editingQuestionId);
-        if (error) {
-          setSaveMessage(`تم التعديل محلياً؛ تعذر الحفظ في Supabase: ${error.message}`);
-        } else {
-          setSaveMessage('تم تحديث السؤال في Supabase وسيظهر للمتسابقين لحظياً.');
-        }
-      } else {
-        setSaveMessage('تم تحديث السؤال.');
-      }
-    } else {
-      setQuestions((prev) => [...prev, payloadItem]);
-      if (supabase) {
-        const { error } = await supabase.from('competition_questions').insert([payloadItem]);
-        if (error) {
-          setSaveMessage(`تمت الإضافة محلياً؛ تعذر الحفظ في Supabase: ${error.message}`);
-        } else {
-          setSaveMessage('تمت إضافة السؤال إلى Supabase وسيظهر للجميع لحظياً.');
-        }
-      } else {
-        setSaveMessage('تمت إضافة السؤال.');
-      }
-    }
-
-    setSelectedStageNum(sNum);
-    setSelectedSubjectNum(mNum);
-    setSelectedRoundNum(rNum);
-    setSelectedOption(null);
-    setShowHint(false);
-    setShowQuestionForm(false);
-    setEditingQuestionId(null);
-  }
-
-  async function handleDeleteQuestion(questionId) {
-    if (!isAdmin || !questionId) return;
-    setQuestions((prev) => prev.filter((q) => q.id !== questionId));
-    setSelectedOption(null);
-    setShowHint(false);
-
-    if (supabase) {
-      const { error } = await supabase
-        .from('competition_questions')
-        .delete()
-        .eq('id', questionId);
-      if (error) {
-        setSaveMessage(`حُذف السؤال محلياً؛ تعذر الحذف من Supabase: ${error.message}`);
-        return;
-      }
-    }
-    setSaveMessage('تم حذف السؤال بنجاح.');
-  }
+  const polygonPoints = data
+    .map((item, idx) => {
+      const pt = getPoint(idx, item.percentage / 100);
+      return `${pt.x},${pt.y}`;
+    })
+    .join(' ');
 
   return (
-    <div className="min-h-screen arena-grid-bg text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-glowGold">
-              <Sparkles className="w-6 h-6" />
+    <div className="flex flex-col items-center justify-center">
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className="w-full max-w-[330px] h-auto overflow-visible select-none"
+        role="img"
+        aria-label="مخطط راداري لأبعاد الشخصية الستة"
+      >
+        {levels.map((lvl, idx) => {
+          const pts = data
+            .map((_, i) => {
+              const p = getPoint(i, lvl);
+              return `${p.x},${p.y}`;
+            })
+            .join(' ');
+          return (
+            <polygon
+              key={idx}
+              points={pts}
+              fill={idx === levels.length - 1 ? 'rgba(248, 250, 252, 0.7)' : 'none'}
+              stroke="#cbd5e1"
+              strokeWidth={idx === levels.length - 1 ? '1.5' : '1'}
+              strokeDasharray={idx < levels.length - 1 ? '3 3' : undefined}
+            />
+          );
+        })}
+
+        {data.map((item, idx) => {
+          const outer = getPoint(idx, 1);
+          return (
+            <line
+              key={item.id}
+              x1={center}
+              y1={center}
+              x2={outer.x}
+              y2={outer.y}
+              stroke="#cbd5e1"
+              strokeWidth="1"
+            />
+          );
+        })}
+
+        <polygon
+          points={polygonPoints}
+          fill="rgba(16, 185, 129, 0.22)"
+          stroke="#059669"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+
+        {data.map((item, idx) => {
+          const pt = getPoint(idx, item.percentage / 100);
+          return (
+            <g key={item.id}>
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="4.5"
+                fill="#059669"
+                stroke="#ffffff"
+                strokeWidth="2"
+              />
+            </g>
+          );
+        })}
+
+        {data.map((item, idx) => {
+          const labelPt = getPoint(idx, 1.24);
+          let textAnchor = 'middle';
+          if (labelPt.x < center - 12) textAnchor = 'end';
+          else if (labelPt.x > center + 12) textAnchor = 'start';
+
+          return (
+            <text
+              key={`label-${item.id}`}
+              x={labelPt.x}
+              y={labelPt.y}
+              textAnchor={textAnchor}
+              dominantBaseline="middle"
+              className="fill-slate-700 text-[11px] font-bold"
+            >
+              <tspan x={labelPt.x} dy="-4">
+                {item.shortName}
+              </tspan>
+              <tspan x={labelPt.x} dy="14" className="fill-emerald-700 text-[10.5px] font-extrabold">
+                {item.percentage}%
+              </tspan>
+            </text>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// --- التطبيق الرئيسي ---
+export default function App() {
+  const [view, setView] = useState('welcome');
+  const [participant, setParticipant] = useState({
+    name: '',
+    ageGroup: '13-15',
+    gender: 'male',
+    schoolOrCity: ''
+  });
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [analysis, setAnalysis] = useState(null);
+  const [saveStatus, setSaveStatus] = useState({ state: 'idle', message: '' });
+
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [adminCodeInput, setAdminCodeInput] = useState('');
+  const [adminError, setAdminError] = useState('');
+  const [records, setRecords] = useState([]);
+  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [ageFilter, setAgeFilter] = useState('all');
+
+  const questionCardRef = useRef(null);
+
+  const totalQuestions = questions.length;
+  const currentQuestion = questions[currentQuestionIndex];
+  const answeredCount = Object.keys(answers).length;
+  const progressPercent = Math.round((answeredCount / totalQuestions) * 100);
+
+  const choiceOptions = [
+    { value: 1, label: 'نادرًا جدًا', hint: 'لا ينطبق عليّ غالبًا' },
+    { value: 2, label: 'أحيانًا', hint: 'يحدث في بعض المواقف' },
+    { value: 3, label: 'غالبًا', hint: 'ينطبق عليّ في معظم الأوقات' },
+    { value: 4, label: 'دائمًا تقريبًا', hint: 'سمة واضحة ومستمرة لديّ' }
+  ];
+
+  useEffect(() => {
+    if (view === 'admin' && isAdminAuthenticated) {
+      fetchRecords();
+    }
+  }, [view, isAdminAuthenticated]);
+
+  const fetchRecords = async () => {
+    setLoadingRecords(true);
+    setAdminError('');
+    try {
+      const { data, error } = await supabase
+        .from('assessments')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setRecords(data || []);
+    } catch (err) {
+      console.error('Error fetching records:', err);
+      setAdminError('تعذر جلب السجلات من قاعدة البيانات. تأكد من إعداد جدول assessments وصلاحيات الوصول في Supabase.');
+    } finally {
+      setLoadingRecords(false);
+    }
+  };
+
+  const handleStartAssessment = (e) => {
+    e.preventDefault();
+    if (!participant.name.trim()) {
+      setSaveStatus({ state: 'error', message: 'يرجى إدخال الاسم أو اللقب للبدء.' });
+      return;
+    }
+    setSaveStatus({ state: 'idle', message: '' });
+    setAnswers({});
+    setCurrentQuestionIndex(0);
+    setAnalysis(null);
+    setView('assessment');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectAnswer = (questionId, value) => {
+    const updated = { ...answers, [questionId]: value };
+    setAnswers(updated);
+
+    if (currentQuestionIndex < totalQuestions - 1) {
+      setTimeout(() => {
+        setCurrentQuestionIndex((prev) => prev + 1);
+      }, 180);
+    }
+  };
+
+  const handleFinishAssessment = async () => {
+    if (answeredCount < totalQuestions) {
+      const firstUnanswered = questions.findIndex((q) => typeof answers[q.id] !== 'number');
+      if (firstUnanswered !== -1) {
+        setCurrentQuestionIndex(firstUnanswered);
+      }
+      setSaveStatus({
+        state: 'error',
+        message: `يرجى الإجابة عن جميع الأسئلة (${answeredCount} من ${totalQuestions}) قبل عرض التقرير.`
+      });
+      return;
+    }
+
+    const computed = analyzeAssessment(answers, participant.ageGroup);
+    setAnalysis(computed);
+    setView('result');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    setSaveStatus({ state: 'saving', message: 'جارٍ حفظ التقرير في قاعدة البيانات...' });
+    try {
+      const payload = {
+        participant_name: participant.name.trim(),
+        age_group: participant.ageGroup,
+        gender: participant.gender,
+        school_or_city: participant.schoolOrCity.trim() || null,
+        overall_score: computed.overallPercentage,
+        archetype_title: computed.archetype.title,
+        dimension_scores: computed.dimensionScores,
+        answers: answers
+      };
+
+      const { error } = await supabase.from('assessments').insert([payload]);
+      if (error) throw error;
+
+      setSaveStatus({
+        state: 'saved',
+        message: 'تم حفظ نتيجة التقييم بنجاح في السجل.'
+      });
+    } catch (err) {
+      console.error('Error saving assessment:', err);
+      setSaveStatus({
+        state: 'error',
+        message: 'تم إنشاء التقرير بنجاح، ولكن تعذر حفظه في قاعدة البيانات حاليًا.'
+      });
+    }
+  };
+
+  const handleResetAll = () => {
+    setParticipant({
+      name: '',
+      ageGroup: '13-15',
+      gender: 'male',
+      schoolOrCity: ''
+    });
+    setAnswers({});
+    setCurrentQuestionIndex(0);
+    setAnalysis(null);
+    setSelectedRecord(null);
+    setSaveStatus({ state: 'idle', message: '' });
+    setView('welcome');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAdminLogin = (e) => {
+    e.preventDefault();
+    if (adminCodeInput.trim() === ADMIN_ACCESS_CODE) {
+      setIsAdminAuthenticated(true);
+      setAdminError('');
+      setAdminCodeInput('');
+    } else {
+      setAdminError('رمز الدخول غير صحيح. تحقق من الرمز المعتمد للمشرفين.');
+    }
+  };
+
+  const handleDeleteRecord = async (id) => {
+    try {
+      const { error } = await supabase.from('assessments').delete().eq('id', id);
+      if (error) throw error;
+      setRecords((prev) => prev.filter((item) => item.id !== id));
+      if (selectedRecord?.id === id) {
+        setSelectedRecord(null);
+      }
+    } catch (err) {
+      console.error('Delete error:', err);
+      alert('تعذر حذف السجل. تحقق من صلاحيات الحذف في Supabase.');
+    }
+  };
+
+  const handlePrintReport = () => {
+    window.print();
+  };
+
+  const handleShareSummary = async () => {
+    if (!analysis) return;
+    const text = `تقرير مقياس أبكر - أجيال المستقبل\nالمشارك: ${participant.name}\nالفئة العمرية: ${participant.ageGroup}\nالمؤشر العام: ${analysis.overallPercentage}%\nالنمط الغالب: ${analysis.archetype.title}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'تقرير مقياس أبكر - أجيال المستقبل',
+          text
+        });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+        alert('تم نسخ ملخص التقرير إلى الحافظة.');
+      }
+    } catch {
+      // تجاهل إلغاء المشاركة من المستخدم
+    }
+  };
+
+  const filteredRecords = records.filter((rec) => {
+    const matchesSearch =
+      !searchQuery.trim() ||
+      (rec.participant_name || '').toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      (rec.school_or_city || '').toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+      (rec.archetype_title || '').toLowerCase().includes(searchQuery.trim().toLowerCase());
+
+    const matchesAge = ageFilter === 'all' || rec.age_group === ageFilter;
+    return matchesSearch && matchesAge;
+  });
+
+  const adminStats = {
+    total: records.length,
+    averageScore:
+      records.length > 0
+        ? Math.round(records.reduce((sum, r) => sum + (Number(r.overall_score) || 0), 0) / records.length)
+        : 0,
+    highPerformers: records.filter((r) => (Number(r.overall_score) || 0) >= 75).length
+  };
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-emerald-200 selection:text-emerald-950">
+      {/* شريط علوي */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 print:hidden">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setView('welcome');
+              setSelectedRecord(null);
+            }}
+            className="flex items-center gap-3 text-right group focus:outline-none"
+          >
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-                {settings.title}
-              </h1>
-              <p className="text-xs text-slate-400">{settings.subtitle}</p>
+              <div className="flex items-center gap-2">
+                <span className="font-extrabold text-slate-900 text-base sm:text-lg tracking-tight">
+                  مقياس أبكر
+                </span>
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  أجيال المستقبل
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 hidden md:block">
+                منصة تقييم وبناء الشخصية للناشئة والشباب
+              </p>
             </div>
-          </div>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border ${
-                isSupabaseConfigured
-                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                  : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+          <nav className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setView('welcome')}
+              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                view === 'welcome' || view === 'assessment' || view === 'result'
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              {isSupabaseConfigured ? (
-                <Wifi className="w-3.5 h-3.5" />
-              ) : (
-                <WifiOff className="w-3.5 h-3.5" />
-              )}
-              {realtimeStatus}
-            </span>
-
-            {isAdmin ? (
-              <>
-                <button
-                  type="button"
-                  onClick={openNewQuestionModal}
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-cyan-400/15 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-400/25 transition"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  إضافة سؤال
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAdmin(false);
-                    setShowQuestionForm(false);
-                    setSaveMessage('تم الخروج من وضع الإدارة؛ العرض الآن للمتسابقين.');
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-amber-400/15 text-amber-300 border border-amber-400/40 hover:bg-amber-400/25 transition"
-                >
-                  <Unlock className="w-4 h-4" />
-                  وضع المديرة نشط (خروج)
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminError('');
-                  setShowAdminModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-slate-800/90 text-slate-200 border border-slate-700 hover:border-amber-400/50 transition"
-              >
-                <Lock className="w-4 h-4 text-amber-400" />
-                دخول المديرة
-              </button>
-            )}
+              المقياس
+            </button>
 
             <button
               type="button"
-              onClick={handleResetGame}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl bg-slate-800/90 text-slate-200 border border-slate-700 hover:bg-slate-700 transition"
+              onClick={() => {
+                setView('admin');
+                setSelectedRecord(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                view === 'admin'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+              }`}
             >
-              <RotateCcw className="w-4 h-4" />
-              إعادة ضبط
+              <Lock className="w-3.5 h-3.5" />
+              <span>لوحة المشرف</span>
             </button>
-          </div>
+          </nav>
         </div>
       </header>
 
-      {settings.announcement && (
-        <div className="bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-cyan-500/15 border-b border-amber-400/20">
-          <div className="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-amber-200">
-            <div className="flex items-center gap-2 font-semibold">
-              <Radio className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
-              <span>{settings.announcement}</span>
-            </div>
-            <span className="hidden sm:inline-block text-xs px-2.5 py-0.5 rounded-full bg-slate-900/70 border border-slate-700 text-slate-300">
-              {currentStage?.name} • {currentSubject?.name} •{' '}
-              {selectedRoundNum === 1 ? 'الجولة الأولى' : 'الجولة الثانية'}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {showAdminModal && !isAdmin && (
-        <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleAdminUnlockSubmit}
-            className="w-full max-w-md rounded-3xl bg-[#0e1627] border border-amber-400/30 p-6 shadow-glowGold space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base sm:text-lg font-extrabold text-amber-300">
-                تسجيل دخول المديرة للإدارة والتعديل
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowAdminModal(false)}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                إغلاق
-              </button>
-            </div>
-            <p className="text-xs text-slate-400">
-              إضافة وتعديل وحذف الأسئلة وتعديل الإعدادات والأسماء متاح للمديرة فقط؛ المتسابقون للعرض والإجابة فقط.
-            </p>
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">رمز الإدارة</label>
-              <input
-                type="password"
-                required
-                value={adminPassInput}
-                onChange={(e) => setAdminPassInput(e.target.value)}
-                placeholder="أدخل رمز الإدارة"
-                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
-              />
-            </div>
-            {adminError && <p className="text-xs text-rose-400 font-semibold">{adminError}</p>}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAdminModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-extrabold"
-              >
-                تفعيل وضع المديرة
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
-        {saveMessage && (
-          <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 px-4 py-3 text-sm text-cyan-200 flex items-center justify-between gap-3">
-            <span>{saveMessage}</span>
-            <button
-              type="button"
-              onClick={() => setSaveMessage('')}
-              className="text-xs underline text-cyan-300"
-            >
-              إخفاء
-            </button>
-          </div>
-        )}
-
-        {/* لوحة إعدادات المسابقة للمديرة فقط */}
-        {isAdmin && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="rounded-3xl bg-[#0e1627] border border-amber-400/30 p-4 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm sm:text-base font-extrabold text-amber-300">
-                إعدادات المسابقة (للمديرة فقط)
-              </h2>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold hover:brightness-105 transition"
-              >
-                <Save className="w-3.5 h-3.5" />
-                حفظ الإعدادات
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">عنوان المسابقة</label>
-                <input
-                  type="text"
-                  value={settingsDraft.title}
-                  onChange={(e) => setSettingsDraft({ ...settingsDraft, title: e.target.value })}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">الوصف الفرعي</label>
-                <input
-                  type="text"
-                  value={settingsDraft.subtitle}
-                  onChange={(e) => setSettingsDraft({ ...settingsDraft, subtitle: e.target.value })}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">شريط الإعلان</label>
-                <input
-                  type="text"
-                  value={settingsDraft.announcement}
-                  onChange={(e) =>
-                    setSettingsDraft({ ...settingsDraft, announcement: e.target.value })
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <label className="block text-xs text-slate-300 mb-1">مدة السؤال (ث)</label>
-                  <input
-                    type="number"
-                    min="5"
-                    max="300"
-                    value={settingsDraft.question_duration_sec}
-                    onChange={(e) =>
-                      setSettingsDraft({
-                        ...settingsDraft,
-                        question_duration_sec: Number(e.target.value) || 25,
-                      })
-                    }
-                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
-                  />
+      {/* المحتوى الرئيسي */}
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        {/* 1) شاشة الترحيب وبيانات المشارك */}
+        {view === 'welcome' && (
+          <div className="space-y-10">
+            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-10 lg:p-12 shadow-xl">
+              <div className="max-w-3xl relative z-10 space-y-5">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-emerald-200 text-xs sm:text-sm font-semibold">
+                  <Award className="w-4 h-4 text-emerald-300" />
+                  <span>إصدار تفاعلي لقياس 6 أبعاد رئيسية في بناء الشخصية</span>
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-xs text-slate-200 pb-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settingsDraft.accepting_answers}
-                    onChange={(e) =>
-                      setSettingsDraft({ ...settingsDraft, accepting_answers: e.target.checked })
-                    }
-                    className="rounded border-slate-600"
-                  />
-                  <span>استقبال الإجابات</span>
-                </label>
-              </div>
-            </div>
-          </form>
-        )}
 
-        <section className="rounded-3xl bg-[#0e1627] border border-slate-800/90 p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-amber-300 font-extrabold text-sm sm:text-base">
-              <Layers className="w-4 h-4" />
-              <span>المراحل (12 مرحلة)</span>
-            </div>
-            <span className="text-xs text-slate-400">
-              المرحلة المختارة: <strong className="text-white">{currentStage?.name}</strong>
-            </span>
-          </div>
+                <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-extrabold leading-tight">
+                  اكتشف نقاط قوتك ومسارات نموّك مع{' '}
+                  <span className="text-emerald-300">مقياس أبكر – أجيال المستقبل</span>
+                </h1>
 
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-            {stages.map((st) => {
-              const active = st.stage_number === selectedStageNum;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedStageNum(st.stage_number);
-                    setSelectedSubjectNum(1);
-                    setSelectedRoundNum(1);
-                    setCurrentIndex(0);
-                    setSelectedOption(null);
-                    setShowHint(false);
-                  }}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition truncate ${
-                    active
-                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-glowGold'
-                      : 'bg-[#131d33] text-slate-200 border-slate-700/80 hover:border-amber-400/50'
-                  }`}
-                >
-                  {st.name}
-                </button>
-              );
-            })}
-          </div>
+                <p className="text-slate-200 text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl">
+                  أداة تطويرية وتوجيهية تساعد الناشئة والشباب على قراءة ذواتهم بوعي، وتحديد أبرز مكامن التميز لديهم، وبناء خطة عملية بسيطة تعزز حضورهم الدراسي والاجتماعي والمستقبلي.
+                </p>
 
-          <div className="pt-2 border-t border-slate-800 space-y-2.5">
-            <div className="flex items-center gap-2 text-cyan-300 font-extrabold text-xs sm:text-sm">
-              <BookOpen className="w-4 h-4" />
-              <span>مواد {currentStage?.name} (6 مواد)</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              {currentStage?.subjects.map((sub) => {
-                const active = sub.subject_number === selectedSubjectNum;
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedSubjectNum(sub.subject_number);
-                      setSelectedRoundNum(1);
-                      setCurrentIndex(0);
-                      setSelectedOption(null);
-                      setShowHint(false);
-                    }}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition truncate ${
-                      active
-                        ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-glowCyan'
-                        : 'bg-[#131d33] text-slate-200 border-slate-700/80 hover:border-cyan-400/50'
-                    }`}
-                  >
-                    {sub.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-200">
-              <Repeat className="w-4 h-4 text-amber-400" />
-              <span>الجولات:</span>
-              {[1, 2].map((rNum) => {
-                const active = selectedRoundNum === rNum;
-                return (
-                  <button
-                    key={rNum}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRoundNum(rNum);
-                      setCurrentIndex(0);
-                      setSelectedOption(null);
-                      setShowHint(false);
-                    }}
-                    className={`px-4 py-1.5 rounded-xl text-xs font-extrabold border transition ${
-                      active
-                        ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300'
-                        : 'bg-[#131d33] text-slate-300 border-slate-700 hover:border-amber-400/40'
-                    }`}
-                  >
-                    {rNum === 1 ? 'الجولة الأولى' : 'الجولة الثانية'}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {roundQuestions.map((q, idx) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => {
-                    setCurrentIndex(idx);
-                    setSelectedOption(null);
-                    setShowHint(false);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                    currentIndex === idx
-                      ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  سؤال {idx + 1}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {isAdmin && (
-            <div className="pt-3 border-t border-slate-800/90 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <form onSubmit={handleSaveStageName} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={stageNameDraft}
-                  onChange={(e) => setStageNameDraft(e.target.value)}
-                  placeholder="تعديل اسم المرحلة"
-                  className="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold hover:brightness-105 transition shrink-0"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  حفظ اسم المرحلة
-                </button>
-              </form>
-
-              <form onSubmit={handleSaveSubjectName} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={subjectNameDraft}
-                  onChange={(e) => setSubjectNameDraft(e.target.value)}
-                  placeholder="تعديل اسم المادة"
-                  className="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-cyan-400"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-extrabold hover:brightness-105 transition shrink-0"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  حفظ اسم المادة
-                </button>
-              </form>
-            </div>
-          )}
-        </section>
-
-        {isAdmin && showQuestionForm && (
-          <form
-            onSubmit={handleSaveQuestion}
-            className="rounded-3xl bg-[#0e1627] border border-cyan-400/30 p-5 sm:p-6 shadow-glowCyan space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base sm:text-lg font-extrabold text-cyan-300">
-                {editingQuestionId
-                  ? 'تعديل السؤال الحالي (قيمة السؤال: 5 نقاط)'
-                  : 'إضافة سؤال جديد (قيمة السؤال: 5 نقاط)'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQuestionForm(false);
-                  setEditingQuestionId(null);
-                }}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                إغلاق
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">المرحلة</label>
-                <select
-                  value={questionForm.stage_number}
-                  onChange={(e) =>
-                    setQuestionForm({ ...questionForm, stage_number: Number(e.target.value) })
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  {stages.map((st) => (
-                    <option key={st.id} value={st.stage_number}>
-                      {st.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">المادة</label>
-                <select
-                  value={questionForm.subject_number}
-                  onChange={(e) =>
-                    setQuestionForm({ ...questionForm, subject_number: Number(e.target.value) })
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  {(
-                    stages.find((s) => s.stage_number === Number(questionForm.stage_number))
-                      ?.subjects || stages[0].subjects
-                  ).map((sub) => (
-                    <option key={sub.id} value={sub.subject_number}>
-                      {sub.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">الجولة</label>
-                <select
-                  value={questionForm.round_number}
-                  onChange={(e) =>
-                    setQuestionForm({ ...questionForm, round_number: Number(e.target.value) })
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  <option value={1}>الجولة الأولى</option>
-                  <option value={2}>الجولة الثانية</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">النقاط (ثابتة)</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={`${QUESTION_POINTS} نقاط`}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-amber-300 font-bold"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">نص السؤال</label>
-              <input
-                type="text"
-                required
-                placeholder="اكتب سؤال المسابقة هنا..."
-                value={questionForm.question_text}
-                onChange={(e) => setQuestionForm({ ...questionForm, question_text: e.target.value })}
-                className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {questionForm.options.map((opt, idx) => (
-                <div key={idx}>
-                  <label className="block text-xs text-slate-300 mb-1">الخيار {idx + 1}</label>
-                  <input
-                    type="text"
-                    placeholder={`الخيار ${idx + 1}`}
-                    value={opt}
-                    onChange={(e) => {
-                      const updated = [...questionForm.options];
-                      updated[idx] = e.target.value;
-                      setQuestionForm({ ...questionForm, options: updated });
-                    }}
-                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">رقم الإجابة الصحيحة</label>
-                <select
-                  value={questionForm.correct_index}
-                  onChange={(e) =>
-                    setQuestionForm({ ...questionForm, correct_index: Number(e.target.value) })
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  <option value={0}>الخيار 1</option>
-                  <option value={1}>الخيار 2</option>
-                  <option value={2}>الخيار 3</option>
-                  <option value={3}>الخيار 4</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">تلميح مساعد (اختياري)</label>
-                <input
-                  type="text"
-                  placeholder="تلميح يظهر عند طلب المساعدة"
-                  value={questionForm.hint}
-                  onChange={(e) => setQuestionForm({ ...questionForm, hint: e.target.value })}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">
-                  رابط صورة السؤال (اختياري)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://..."
-                  value={questionForm.image_url}
-                  onChange={(e) => setQuestionForm({ ...questionForm, image_url: e.target.value })}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">
-                  <span className="inline-flex items-center gap-1">
-                    <ImageIcon className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>{uploadingImage ? 'جاري رفع الصورة...' : 'أو ارفع صورة من جهازك'}</span>
+                <div className="flex flex-wrap items-center gap-4 pt-2 text-xs sm:text-sm text-slate-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>{totalQuestions} أسئلة مركّزة</span>
                   </span>
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={uploadingImage}
-                  onChange={handleQuestionImageChange}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-400/20 file:text-cyan-200"
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>تقرير فوري ومخطط راداري</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>خطة تطوير عملية مخصصة</span>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* بطاقة تسجيل بيانات المشارك */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <form
+                onSubmit={handleStartAssessment}
+                className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6"
+              >
+                <div className="border-b border-slate-100 pb-4">
+                  <h2 className="text-xl font-extrabold text-slate-900">بيانات المشارك</h2>
+                  <p className="text-sm text-slate-500 mt-1">
+                    أدخل بياناتك الأساسية لتخصيص قراءة النتائج وحفظ التقرير ضمن سجل المقياس.
+                  </p>
+                </div>
+
+                {saveStatus.state === 'error' && (
+                  <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{saveStatus.message}</span>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <label htmlFor="participant-name" className="block text-sm font-bold text-slate-800">
+                    الاسم الثلاثي أو اللقب <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="participant-name"
+                    type="text"
+                    required
+                    value={participant.name}
+                    onChange={(e) => setParticipant({ ...participant, name: e.target.value })}
+                    placeholder="مثال: سارة المنصور أو عمر الحربي"
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition"
+                  />
+                </div>
+
+                <div className="space-y-2.5">
+                  <span className="block text-sm font-bold text-slate-800">الفئة العمرية</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {AGE_GROUPS.map((grp) => {
+                      const active = participant.ageGroup === grp.id;
+                      return (
+                        <button
+                          key={grp.id}
+                          type="button"
+                          onClick={() => setParticipant({ ...participant, ageGroup: grp.id })}
+                          className={`text-right p-3.5 rounded-xl border transition-all ${
+                            active
+                              ? 'border-emerald-600 bg-emerald-50/80 ring-2 ring-emerald-500/20'
+                              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-extrabold text-sm text-slate-900">{grp.label}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{grp.subtitle}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <span className="block text-sm font-bold text-slate-800">النوع</span>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {GENDERS.map((g) => {
+                        const active = participant.gender === g.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setParticipant({ ...participant, gender: g.id })}
+                            className={`py-2.5 px-3 rounded-xl border text-sm font-bold transition ${
+                              active
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="school-city" className="block text-sm font-bold text-slate-800">
+                      المدرسة أو المدينة <span className="text-slate-400 font-normal">(اختياري)</span>
+                    </label>
+                    <input
+                      id="school-city"
+                      type="text"
+                      value={participant.schoolOrCity}
+                      onChange={(e) => setParticipant({ ...participant, schoolOrCity: e.target.value })}
+                      placeholder="مثال: الرياض - ثانوية الأبكر"
+                      className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition"
+                  >
+                    <span>ابدأ المقياس الآن</span>
+                    <ArrowRight className="w-5 h-5 rotate-180" />
+                  </button>
+                </div>
+              </form>
+
+              {/* الأبعاد الستة */}
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-4">
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900">الأبعاد الستة للمقياس</h3>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    يقيس المقياس جوانب متكاملة تعكس جاهزية الجيل ونموه المتوازن:
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  {DIMENSIONS.map((dim) => {
+                    const theme = getThemeClasses(dim.color);
+                    return (
+                      <div
+                        key={dim.id}
+                        className={`p-3.5 rounded-xl border ${theme.lightBorder} ${theme.bgSoft}/60 flex items-start gap-3`}
+                      >
+                        <div className={`w-9 h-9 rounded-lg ${theme.badge} flex items-center justify-center shrink-0 mt-0.5`}>
+                          <DimensionIcon name={dim.iconName} className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className={`font-bold text-sm ${theme.textBold}`}>{dim.name}</div>
+                          <p className="text-xs text-slate-600 leading-relaxed mt-0.5">
+                            {dim.description}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 2) شاشة الأسئلة التفاعلية */}
+        {view === 'assessment' && currentQuestion && (
+          <div className="max-w-3xl mx-auto space-y-6">
+            {/* شريط التقدم */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                <div className="font-bold text-slate-800">
+                  المشارك: <span className="text-emerald-700">{participant.name}</span>
+                  <span className="text-slate-400 mx-2">•</span>
+                  <span className="text-slate-600">الفئة: {participant.ageGroup}</span>
+                </div>
+                <div className="font-extrabold text-emerald-700">
+                  السؤال {currentQuestionIndex + 1} من {totalQuestions} ({progressPercent}%)
+                </div>
+              </div>
+
+              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-l from-emerald-500 to-teal-600 transition-all duration-300 rounded-full"
+                  style={{ width: `${progressPercent}%` }}
                 />
               </div>
             </div>
 
-            {questionForm.image_url && (
-              <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-950/60 p-2 max-w-xs">
-                <img
-                  src={questionForm.image_url}
-                  alt="معاينة صورة السؤال"
-                  className="w-full h-36 object-cover rounded-xl"
-                />
+            {saveStatus.state === 'error' && (
+              <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{saveStatus.message}</span>
               </div>
             )}
 
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={uploadingImage}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm hover:brightness-105 transition"
-              >
-                {editingQuestionId ? 'حفظ تعديلات السؤال' : 'حفظ السؤال'}
-              </button>
-            </div>
-          </form>
-        )}
+            {/* بطاقة السؤال الحالي */}
+            <div
+              ref={questionCardRef}
+              className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6"
+            >
+              {(() => {
+                const dimObj = DIMENSIONS.find((d) => d.id === currentQuestion.dimension);
+                const theme = getThemeClasses(dimObj?.color || 'emerald');
+                return (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${theme.badge}`}>
+                      <DimensionIcon name={dimObj?.iconName} className="w-3.5 h-3.5" />
+                      <span>{dimObj?.name || 'محور التقييم'}</span>
+                    </span>
+                    <span className="text-xs font-semibold text-slate-400">
+                      اختر العبارة الأقرب لواقعك
+                    </span>
+                  </div>
+                );
+              })()}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="rounded-2xl bg-[#0e1627] border border-slate-800 p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400">النقاط الحالية</p>
-              <p className="text-2xl font-black text-amber-400 mt-1">{score}</p>
-            </div>
-            <Trophy className="w-7 h-7 text-amber-400/80" />
-          </div>
-
-          <div className="rounded-2xl bg-[#0e1627] border border-slate-800 p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400">الوقت المتبقي</p>
-              <p className="text-2xl font-black text-cyan-300 mt-1">{timeLeft} ث</p>
-            </div>
-            <Timer className="w-7 h-7 text-cyan-300/80" />
-          </div>
-
-          <div className="rounded-2xl bg-[#0e1627] border border-slate-800 p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400">سلسلة الإجابات المتتالية</p>
-              <p className="text-2xl font-black text-emerald-300 mt-1">{streak}</p>
-            </div>
-            <ShieldCheck className="w-7 h-7 text-emerald-300/80" />
-          </div>
-
-          <div className="rounded-2xl bg-[#0e1627] border border-slate-800 p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-              <span>أسئلة الجولة الحالية</span>
-              <span>
-                {roundQuestions.length ? `${currentIndex + 1} / ${roundQuestions.length}` : '0 / 0'}
-              </span>
-            </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-amber-400 to-cyan-400 transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <section className="rounded-3xl bg-[#131d33] border border-slate-800/90 p-5 sm:p-8 shadow-2xl space-y-6">
-          {activeQuestion ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                    {currentStage?.name} • {activeQuestion.category}
-                  </span>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700">
-                    {selectedRoundNum === 1 ? 'الجولة الأولى' : 'الجولة الثانية'}
-                  </span>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-cyan-400/15 text-cyan-300 border border-cyan-400/30">
-                    +{QUESTION_POINTS} نقاط
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {isAdmin && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openEditQuestionModal(activeQuestion)}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-cyan-500/10 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-500/20 transition"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        تعديل السؤال
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteQuestion(activeQuestion.id)}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        حذف السؤال
-                      </button>
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setShowHint((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-400/25 hover:bg-amber-500/20 transition"
-                  >
-                    <Lightbulb className="w-4 h-4" />
-                    {showHint ? 'إخفاء التلميح' : 'تلميح ذكي'}
-                  </button>
-                </div>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-extrabold leading-relaxed text-white">
-                {activeQuestion.question_text}
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
+                {currentQuestion.text}
               </h2>
 
-              {activeQuestion.image_url && (
-                <div className="rounded-2xl overflow-hidden border border-slate-700/80 bg-[#0e1627] max-w-xl">
-                  <img
-                    src={activeQuestion.image_url}
-                    alt="صورة السؤال"
-                    className="w-full max-h-72 object-contain mx-auto"
-                  />
-                </div>
-              )}
-
-              {showHint && activeQuestion.hint && (
-                <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
-                  <span className="font-bold">تلميح: </span>
-                  {activeQuestion.hint}
-                </div>
-              )}
-
-              {!settings.accepting_answers && (
-                <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-200 font-semibold">
-                  استقبال الإجابات متوقف مؤقتاً من لوحة التحكم (`competition_settings`).
-                </div>
-              )}
-
-              {/* لا يتم تمييز أو كشف الإجابة الصحيحة إلا بعد اختيار المتسابق لإجابته */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {activeQuestion.options.map((option, idx) => {
-                  const isChosen = selectedOption === idx;
-                  const isCorrect = idx === activeQuestion.correct_index;
-                  let cardStyle =
-                    'bg-[#0e1627] border-slate-700/90 hover:border-cyan-400/60 hover:bg-slate-900 text-slate-100';
-
-                  if (hasAnswered) {
-                    if (isCorrect) {
-                      cardStyle =
-                        'bg-emerald-500/20 border-emerald-400 text-emerald-100 ring-1 ring-emerald-400/50';
-                    } else if (isChosen && !isCorrect) {
-                      cardStyle =
-                        'bg-rose-500/20 border-rose-400 text-rose-100 ring-1 ring-rose-400/50';
-                    } else {
-                      cardStyle = 'bg-[#0e1627]/60 border-slate-800 text-slate-400 opacity-75';
-                    }
-                  }
-
+              <div className="space-y-3">
+                {choiceOptions.map((opt) => {
+                  const isSelected = answers[currentQuestion.id] === opt.value;
                   return (
                     <button
-                      key={idx}
+                      key={opt.value}
                       type="button"
-                      disabled={hasAnswered || !settings.accepting_answers || timeLeft <= 0}
-                      onClick={() => handleSelectOption(idx)}
-                      className={`w-full text-right rounded-2xl border p-4 transition flex items-center justify-between gap-3 ${cardStyle}`}
+                      onClick={() => handleSelectAnswer(currentQuestion.id, opt.value)}
+                      className={`w-full text-right p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 ${
+                        isSelected
+                          ? 'border-emerald-600 bg-emerald-50/80 shadow-sm'
+                          : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50/70'
+                      }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-xs font-extrabold text-amber-300 shrink-0">
-                          {idx + 1}
-                        </span>
-                        <span className="font-bold text-sm sm:text-base">{option}</span>
+                      <div>
+                        <div className={`font-extrabold text-sm sm:text-base ${isSelected ? 'text-emerald-950' : 'text-slate-900'}`}>
+                          {opt.label}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">{opt.hint}</div>
                       </div>
 
-                      {hasAnswered && isCorrect && (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                      )}
-                      {hasAnswered && isChosen && !isCorrect && (
-                        <XCircle className="w-5 h-5 text-rose-400 shrink-0" />
-                      )}
+                      <div
+                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                          isSelected
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800">
-                <p className="text-xs text-slate-400">
-                  الجدول المتصل لحظياً: <code className="text-cyan-300">competition_settings</code> •{' '}
-                  <code className="text-cyan-300">competition_stages</code> •{' '}
-                  <code className="text-cyan-300">competition_questions</code>
-                </p>
+              {/* أزرار التنقل بين الأسئلة */}
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={handleNextQuestion}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-sm hover:brightness-105 transition shadow-glowGold"
+                  disabled={currentQuestionIndex === 0}
+                  onClick={() => setCurrentQuestionIndex((prev) => Math.max(0, prev - 1))}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition"
                 >
-                  السؤال التالي
+                  <ChevronRight className="w-4 h-4 rotate-180" />
+                  <span>السابق</span>
+                </button>
+
+                {currentQuestionIndex < totalQuestions - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentQuestionIndex((prev) => Math.min(totalQuestions - 1, prev + 1))}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition"
+                  >
+                    <span>التالي</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleFinishAssessment}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-md shadow-emerald-600/20 transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>إصدار التقرير النهائي</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* شبكة أرقام الأسئلة للوصول السريع */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs font-bold text-slate-500 mb-2.5">
+                حالة الإجابة عن الأسئلة ({answeredCount}/{totalQuestions}):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {questions.map((q, idx) => {
+                  const done = typeof answers[q.id] === 'number';
+                  const active = idx === currentQuestionIndex;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setCurrentQuestionIndex(idx)}
+                      className={`w-8 h-8 rounded-lg text-xs font-bold transition ${
+                        active
+                          ? 'bg-slate-900 text-white ring-2 ring-slate-900/20'
+                          : done
+                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3) شاشة التقرير التحليلي والنتائج */}
+        {view === 'result' && analysis && (
+          <div className="space-y-8">
+            {/* حالة الحفظ وأزرار الإجراءات */}
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm print:hidden">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+                {saveStatus.state === 'saving' && (
+                  <span className="text-amber-700">{saveStatus.message}</span>
+                )}
+                {saveStatus.state === 'saved' && (
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {saveStatus.message}
+                  </span>
+                )}
+                {saveStatus.state === 'error' && (
+                  <span className="inline-flex items-center gap-1.5 text-rose-700">
+                    <AlertCircle className="w-4 h-4" />
+                    {saveStatus.message}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleShareSummary}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>مشاركة الملخص</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintReport}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>طباعة / PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>تقييم جديد</span>
                 </button>
               </div>
-            </>
-          ) : (
-            <div className="text-center py-10 space-y-3">
-              <p className="text-base font-bold text-slate-300">
-                لا توجد أسئلة مسجلة في هذه الجولة حالياً.
-              </p>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={openNewQuestionModal}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-sm"
-                >
-                  إضافة سؤال لهذه الجولة
-                </button>
-              )}
             </div>
-          )}
-        </section>
+
+            {/* البطاقة التعريفية والنتيجة الكلية */}
+            <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-9 shadow-lg">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-8 space-y-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-emerald-300 text-xs font-bold">
+                    <UserCheck className="w-4 h-4" />
+                    <span>تقرير الشخصية للمشارك: {participant.name}</span>
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold">
+                    النمط الغالب: <span className="text-emerald-300">{analysis.archetype.title}</span>
+                  </h1>
+                  <p className="text-slate-200 text-sm sm:text-base leading-relaxed">
+                    {analysis.archetype.summary}
+                  </p>
+                  <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 text-xs sm:text-sm text-emerald-100">
+                    <strong className="text-emerald-300">توجيه محوري: </strong>
+                    {analysis.archetype.advice}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 flex flex-col items-center justify-center bg-white/10 rounded-2xl p-6 border border-white/10 text-center">
+                  <span className="text-xs font-bold text-slate-300 mb-1">المؤشر العام للنمو</span>
+                  <div className="text-5xl font-black text-emerald-300">{analysis.overallPercentage}%</div>
+                  <span className="text-xs text-slate-300 mt-2">
+                    الفئة العمرية: {participant.ageGroup} سنة
+                    {participant.schoolOrCity ? ` • ${participant.schoolOrCity}` : ''}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* المخطط الراداري وتفاصيل الأبعاد الستة */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">الخريطة الرادارية للأبعاد</h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    توضح التوازن النسبي بين المحاور الستة للمقياس.
+                  </p>
+                </div>
+                <div className="my-4">
+                  <RadarChart data={analysis.dimensionScores} />
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">تفصيل درجات الأبعاد الستة</h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    النسبة المئوية ومستوى التحقق في كل محور.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  {analysis.dimensionScores.map((dim) => {
+                    const theme = getThemeClasses(dim.color);
+                    return (
+                      <div key={dim.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <div className="flex items-center gap-2 font-bold text-slate-800">
+                            <span className={`w-2.5 h-2.5 rounded-full ${theme.bar}`} />
+                            <span>{dim.name}</span>
+                            <span className={`hidden sm:inline-block text-[11px] px-2 py-0.5 rounded-full font-semibold ${theme.badge}`}>
+                              {dim.level}
+                            </span>
+                          </div>
+                          <span className="font-extrabold text-slate-900">{dim.percentage}%</span>
+                        </div>
+                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${theme.bar} rounded-full transition-all duration-500`}
+                            style={{ width: `${dim.percentage}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-500">{dim.levelBadge}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* أبرز نقاط القوة وخطة التطوير العملية */}
+            <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <Star className="w-5 h-5 text-amber-500" />
+                  <span>أبرز نقاط القوة الحالية</span>
+                </h3>
+                <div className="space-y-3">
+                  {analysis.topStrengths.map((item) => {
+                    const theme = getThemeClasses(item.color);
+                    return (
+                      <div key={item.id} className={`p-4 rounded-xl border ${theme.border} ${theme.bgSoft}/50`}>
+                        <div className="flex items-center justify-between font-bold text-sm text-slate-900">
+                          <span>{item.name}</span>
+                          <span className={theme.text}>{item.percentage}%</span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.description}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-emerald-600" />
+                  <span>خطة عمل مقترحة للأسابيع القادمة</span>
+                </h3>
+                <div className="space-y-3">
+                  {analysis.actionPlan.map((plan) => (
+                    <div key={plan.stepNumber} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+                      <div className="flex items-center justify-between text-xs font-extrabold text-emerald-800 mb-1">
+                        <span>خطوة {plan.stepNumber}: {plan.dimensionName}</span>
+                        <span>{plan.percentage}%</span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{plan.action}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 4) لوحة المشرف */}
+        {view === 'admin' && (
+          <div className="space-y-6">
+            {!isAdminAuthenticated ? (
+              <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h1 className="text-lg font-extrabold text-slate-900">دخول لوحة المشرف</h1>
+                    <p className="text-xs text-slate-500">عرض وتحليل نتائج المشاركين المحفوظة</p>
+                  </div>
+                </div>
+
+                {adminError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    {adminError}
+                  </div>
+                )}
+
+                <form onSubmit={handleAdminLogin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="admin-code" className="block text-xs font-bold text-slate-700">
+                      رمز الوصول الخاص بالمشرف
+                    </label>
+                    <input
+                      id="admin-code"
+                      type="password"
+                      value={adminCodeInput}
+                      onChange={(e) => setAdminCodeInput(e.target.value)}
+                      placeholder="أدخل رمز المشرف"
+                      className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20 focus:border-slate-900"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold transition"
+                  >
+                    تسجيل الدخول
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                  <div>
+                    <h1 className="text-xl font-extrabold text-slate-900">لوحة متابعة نتائج المقياس</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      سجل المشاركين والتقارير المحفوظة في قاعدة البيانات
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={fetchRecords}
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                    >
+                      تحديث البيانات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAdminAuthenticated(false);
+                        setSelectedRecord(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>خروج</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* بطاقات إحصائية */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div className="text-xs font-bold text-slate-500">إجمالي التقييمات</div>
+                    <div className="text-3xl font-black text-slate-900 mt-1">{adminStats.total}</div>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div className="text-xs font-bold text-slate-500">متوسط المؤشر العام</div>
+                    <div className="text-3xl font-black text-emerald-700 mt-1">{adminStats.averageScore}%</div>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div className="text-xs font-bold text-slate-500">نتائج متقدمة (75% فأعلى)</div>
+                    <div className="text-3xl font-black text-indigo-700 mt-1">{adminStats.highPerformers}</div>
+                  </div>
+                </div>
+
+                {/* البحث والتصفية */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="ابحث بالاسم، المدينة/المدرسة، أو النمط..."
+                      className="w-full pr-10 pl-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Filter className="w-4 h-4 text-slate-400" />
+                    <select
+                      value={ageFilter}
+                      onChange={(e) => setAgeFilter(e.target.value)}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="all">كل الفئات العمرية</option>
+                      {AGE_GROUPS.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {adminError && (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+                    {adminError}
+                  </div>
+                )}
+
+                {loadingRecords ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                    جارٍ تحميل السجلات...
+                  </div>
+                ) : filteredRecords.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                    لا توجد سجلات مطابقة لمعايير البحث الحالية.
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                    <table className="w-full text-right border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-600">
+                          <th className="py-3.5 px-4">المشارك</th>
+                          <th className="py-3.5 px-4">الفئة العمرية</th>
+                          <th className="py-3.5 px-4">الجهة / المدينة</th>
+                          <th className="py-3.5 px-4">النمط الغالب</th>
+                          <th className="py-3.5 px-4">المؤشر العام</th>
+                          <th className="py-3.5 px-4">الإجراءات</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-sm">
+                        {filteredRecords.map((rec) => (
+                          <tr key={rec.id} className="hover:bg-slate-50/80 transition">
+                            <td className="py-3.5 px-4 font-bold text-slate-900">
+                              {rec.participant_name}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600">{rec.age_group}</td>
+                            <td className="py-3.5 px-4 text-slate-500">
+                              {rec.school_or_city || '—'}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                {rec.archetype_title || '—'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 font-extrabold text-emerald-700">
+                              {rec.overall_score}%
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedRecord(rec)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>عرض</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRecord(rec.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>حذف</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* نافذة تفاصيل سجل محدد */}
+                {selectedRecord && (
+                  <div className="bg-white rounded-2xl border-2 border-emerald-200 p-6 shadow-md space-y-4">
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div>
+                        <h3 className="text-lg font-extrabold text-slate-900">
+                          تفاصيل تقرير: {selectedRecord.participant_name}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          الفئة العمرية: {selectedRecord.age_group} • المؤشر العام: {selectedRecord.overall_score}%
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecord(null)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                      >
+                        إغلاق التفاصيل
+                      </button>
+                    </div>
+
+                    {Array.isArray(selectedRecord.dimension_scores) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {selectedRecord.dimension_scores.map((d) => (
+                          <div key={d.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="text-xs font-bold text-slate-700">{d.name}</div>
+                            <div className="text-lg font-black text-emerald-700 mt-1">{d.percentage}%</div>
+                            <div className="text-[11px] text-slate-500">{d.level}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );
