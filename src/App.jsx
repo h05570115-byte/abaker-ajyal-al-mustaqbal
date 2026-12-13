@@ -1,3 +1,5 @@
+import React, 
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
@@ -22,17 +24,21 @@ import {
   BookOpen,
   Repeat,
 } from 'lucide-react';
+
 import {
   supabase,
   isSupabaseConfigured,
   uploadQuestionImage,
-} from './lib/supabaseClient.js';
+} from './supabaseClient.js';
+
 import {
   QUESTION_POINTS,
   DEFAULT_COMPETITION_SETTINGS,
   DEFAULT_STAGES,
   DEFAULT_QUESTIONS,
-} from './data/questions.js';
+} from './questions.js';
+
+const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
 
 const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
 
