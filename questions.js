@@ -1,59 +1,104 @@
-export const DEFAULT_QUESTIONS = [
-  {
-    id: 'q-1',
-    category: 'العلوم والفضاء',
-    difficulty: 'متوسط',
-    points: 100,
-    question_text: 'أي كوكب في المجموعة الشمسية يمتلك أكبر عدد من الأقمار المؤكدة ويتميز ببقع عاصفة ضخمة؟',
-    options: ['زحل', 'المشتري', 'أورانوس', 'نبتون'],
-    correct_index: 1,
-    hint: 'أضخم كواكب المجموعة الشمسية ويضم البقعة الحمراء العظيمة.',
-  },
-  {
-    id: 'q-2',
-    category: 'التكنولوجيا والذكاء الاصطناعي',
-    difficulty: 'سهل',
-    points: 100,
-    question_text: 'ما المقصود بواجهة البرمجة API في تطوير التطبيقات الحديثة؟',
-    options: [
-      'لغة برمجة لكتابة قواعد البيانات فقط',
-      'وسيط يسمح للأنظمة والتطبيقات بتبادل البيانات والوظائف بأمان',
-      'أداة لتصميم الشعارات ثلاثية الأبعاد',
-      'نوع من وحدات التخزين السحابية',
-    ],
-    correct_index: 1,
-    hint: 'تعمل كجسر منظم بين الواجهة الأمامية والخدمات أو قواعد البيانات.',
-  },
-  {
-    id: 'q-3',
-    category: 'التاريخ والحضارة',
-    difficulty: 'متوسط',
-    points: 150,
-    question_text: 'ما الحضارة القديمة التي ابتكرت الكتابة الهيروغليفية وأسست عمارة حجرية خالدة على ضفاف النيل؟',
-    options: ['الحضارة البابلية', 'الحضارة المصرية القديمة', 'الحضارة الفينيقية', 'الحضارة الإغريقية'],
-    correct_index: 1,
-    hint: 'ارتبطت بالأهرامات ومعبد الكرنك ونهر النيل.',
-  },
-  {
-    id: 'q-4',
-    category: 'الرياضيات والمنطق',
-    difficulty: 'صعب',
-    points: 200,
-    question_text: 'إذا كان ناتج ضرب عدد في 4 ثم إضافة 6 يساوي 34، فما هو هذا العدد؟',
-    options: ['6', '7', '8', '9'],
-    correct_index: 1,
-    hint: 'اطرح 6 أولاً من 34 ثم اقسم الناتج على 4.',
-  },
-];
+export const QUESTION_POINTS = 5;
 
 export const DEFAULT_COMPETITION_SETTINGS = {
   id: 'default',
   title: 'مسابقة عباقرة أجيال المستقبل',
   subtitle: 'منافسة معرفية تفاعلية لجيل يصنع الغد',
-  round_label: 'الجولة التمهيدية الكبرى',
+  round_label: 'الجولة الأولى',
   is_live: true,
   accepting_answers: true,
   question_duration_sec: 25,
+  active_stage_index: 0,
+  active_subject_index: 0,
+  active_round_number: 1,
   active_question_index: 0,
   announcement: 'أهلاً بكم في مسابقة عباقرة أجيال المستقبل — استعدوا للتحدي!',
 };
+
+const DEFAULT_SUBJECT_NAMES = [
+  'العلوم والتكنولوجيا',
+  'الرياضيات والمنطق',
+  'اللغة العربية والبيان',
+  'التاريخ والحضارة',
+  'الجغرافيا والبيئة',
+  'المعارف العامة والابتكار',
+];
+
+export function createDefaultStages() {
+  return Array.from({ length: 12 }, (_, sIdx) => {
+    const stageNumber = sIdx + 1;
+    return {
+      id: `stage-${stageNumber}`,
+      stage_number: stageNumber,
+      name: `المرحلة ${stageNumber}`,
+      subjects: Array.from({ length: 6 }, (__, subIdx) => {
+        const subjectNumber = subIdx + 1;
+        const baseSubjectName = DEFAULT_SUBJECT_NAMES[subIdx] || `المادة ${subjectNumber}`;
+        return {
+          id: `stage-${stageNumber}-subject-${subjectNumber}`,
+          stage_number: stageNumber,
+          subject_number: subjectNumber,
+          name: `${baseSubjectName} (${subjectNumber})`,
+        };
+      }),
+    };
+  });
+}
+
+export function createDefaultQuestions() {
+  const stages = createDefaultStages();
+  const questions = [];
+
+  for (const stage of stages) {
+    for (const subject of stage.subjects) {
+      for (const roundNumber of [1, 2]) {
+        const roundLabel = roundNumber === 1 ? 'الجولة الأولى' : 'الجولة الثانية';
+
+        questions.push({
+          id: `q-s${stage.stage_number}-m${subject.subject_number}-r${roundNumber}-1`,
+          stage_number: stage.stage_number,
+          subject_number: subject.subject_number,
+          round_number: roundNumber,
+          category: subject.name,
+          difficulty: roundNumber === 1 ? 'متوسط' : 'تحدي',
+          points: QUESTION_POINTS,
+          question_text: `[${stage.name} - ${subject.name} - ${roundLabel}] السؤال الأول: ما المعيار الأساسي لدقة النتائج في هذا المجال؟`,
+          options: [
+            'التحقق المنهجي والاعتماد على الأدلة الواضحة',
+            'التخمين العشوائي دون مراجعة',
+            'تجاهل المعطيات الأساسية',
+            'الاعتماد على الشائعات فقط',
+          ],
+          correct_index: 0,
+          hint: 'اختر الخيار الذي يعتمد على المنهجية والدليل.',
+          image_url: '',
+        });
+
+        questions.push({
+          id: `q-s${stage.stage_number}-m${subject.subject_number}-r${roundNumber}-2`,
+          stage_number: stage.stage_number,
+          subject_number: subject.subject_number,
+          round_number: roundNumber,
+          category: subject.name,
+          difficulty: roundNumber === 1 ? 'متوسط' : 'تحدي',
+          points: QUESTION_POINTS,
+          question_text: `[${stage.name} - ${subject.name} - ${roundLabel}] السؤال الثاني: كيف يسهم التفكير المنظم في حل المشكلات المعرفية؟`,
+          options: [
+            'بتعطيل خطوات الحل وتأخير الوصول للنتيجة',
+            'بتقسيم المسألة إلى خطوات واضحة واختبار كل خطوة',
+            'بحذف البيانات المهمة قبل البدء',
+            'بالاكتفاء بأول فكرة دون مقارنة',
+          ],
+          correct_index: 1,
+          hint: 'التنظيم يعتمد على تقسيم المشكلة إلى خطوات واضحة.',
+          image_url: '',
+        });
+      }
+    }
+  }
+
+  return questions;
+}
+
+export const DEFAULT_STAGES = createDefaultStages();
+export const DEFAULT_QUESTIONS = createDefaultQuestions();
