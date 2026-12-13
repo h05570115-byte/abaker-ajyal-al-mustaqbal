@@ -32,7 +32,7 @@ import {
   DEFAULT_COMPETITION_SETTINGS,
   DEFAULT_STAGES,
   DEFAULT_QUESTIONS,
-} from './data/questions.js';
+} from './questions.js';
 
 const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
 
