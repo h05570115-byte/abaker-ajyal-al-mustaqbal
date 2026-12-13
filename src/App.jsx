@@ -26,7 +26,7 @@ import {
   supabase,
   isSupabaseConfigured,
   uploadQuestionImage,
-} from './lib/supabaseClient.js';
+}from './supabaseClient.js';
 import {
   QUESTION_POINTS,
   DEFAULT_COMPETITION_SETTINGS,
