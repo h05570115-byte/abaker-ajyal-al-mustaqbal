@@ -21,6 +21,8 @@ export const supabase = isSupabaseConfigured
     })
   : null;
 
+export const supabaseClient = supabase;
+
 export const QUESTION_IMAGES_BUCKET = 'question-images';
 
 export async function uploadQuestionImage(file) {
@@ -50,4 +52,4 @@ export async function uploadQuestionImage(file) {
 
   const { data } = supabase.storage.from(QUESTION_IMAGES_BUCKET).getPublicUrl(filePath);
   return { publicUrl: data?.publicUrl || null, error: null };
-}
+    }
