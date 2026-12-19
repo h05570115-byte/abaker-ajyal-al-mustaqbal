@@ -34,6 +34,15 @@ jobs:
       - name: Build project
         run: npm run build
 
+      - name: Check dist files
+        run: |
+          echo "=== DIST CONTENTS ==="
+          ls -la dist
+          echo "=== ASSETS CONTENTS ==="
+          ls -la dist/assets
+          echo "=== INDEX HTML ==="
+          cat dist/index.html
+          
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
