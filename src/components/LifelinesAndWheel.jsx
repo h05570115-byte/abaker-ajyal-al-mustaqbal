@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { playTone } from "../utils/sound";
+import { playTone } from '../sound.js';
 
 const WHEEL_ITEMS = [
   "تلميح السؤال",
