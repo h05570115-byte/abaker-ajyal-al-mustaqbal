@@ -33,7 +33,7 @@ import {
   DEFAULT_STAGES,
   DEFAULT_QUESTIONS,
 } from './questions.js';
-import { playTone } from './utils/sound';
+import { playTone } from './sound.js';
 import LifelinesAndWheel from './components/LifelinesAndWheel';
 
 const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || '2026';
