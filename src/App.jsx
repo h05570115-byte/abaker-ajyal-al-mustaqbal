@@ -590,7 +590,7 @@ export default function App() {
     }
 
     setShowQuestionForm(false);
-        setEditingQuestionId(null);
+    setEditingQuestionId(null);
   }
 
   async function handleDeleteQuestion(qId) {
@@ -1046,4 +1046,124 @@ export default function App() {
               className="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-3 my-auto"
             >
               <h3 className="font-bold text-lg text-emerald-300">
-               
+                {editingQuestionId ? 'تعديل سؤال' : 'إضافة سؤال جديد'}
+              </h3>
+
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={questionForm.stage_number}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, stage_number: Number(e.target.value) }))}
+                  className="rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-xs"
+                >
+                  {stages.map((st) => (
+                    <option key={st.stage_number} value={st.stage_number}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={questionForm.subject_number}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, subject_number: Number(e.target.value) }))}
+                  className="rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-xs"
+                >
+                  {(stages[questionForm.stage_number - 1]?.subjects || []).map((sub) => (
+                    <option key={sub.subject_number} value={sub.subject_number}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={questionForm.round_number}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, round_number: Number(e.target.value) }))}
+                  className="rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-xs"
+                >
+                  <option value={1}>الجولة 1</option>
+                  <option value={2}>الجولة 2</option>
+                </select>
+              </div>
+
+              <textarea
+                rows={3}
+                value={questionForm.question_text}
+                onChange={(e) => setQuestionForm((p) => ({ ...p, question_text: e.target.value }))}
+                placeholder="نص السؤال"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              />
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {questionForm.options.map((opt, idx) => (
+                  <input
+                    key={idx}
+                    type="text"
+                    value={opt}
+                    onChange={(e) => {
+                      const nextOpts = [...questionForm.options];
+                      nextOpts[idx] = e.target.value;
+                      setQuestionForm((p) => ({ ...p, options: nextOpts }));
+                    }}
+                    placeholder={`الخيار ${idx + 1}`}
+                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  />
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={questionForm.correct_index}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, correct_index: Number(e.target.value) }))}
+                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                >
+                  <option value={0}>الإجابة الصحيحة: الخيار 1</option>
+                  <option value={1}>الإجابة الصحيحة: الخيار 2</option>
+                  <option value={2}>الإجابة الصحيحة: الخيار 3</option>
+                  <option value={3}>الإجابة الصحيحة: الخيار 4</option>
+                </select>
+                <input
+                  type="text"
+                  value={questionForm.hint}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, hint: e.target.value }))}
+                  placeholder="تلميح السؤال (اختياري)"
+                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <ImageIcon className="w-4 h-4 text-amber-400" />
+                  {uploadingImage ? 'جاري رفع الصورة...' : 'رفع صورة للسؤال'}
+                  <input type="file" accept="image/*" onChange={handleQuestionImageChange} className="hidden" />
+                </label>
+                <input
+                  type="text"
+                  value={questionForm.image_url}
+                  onChange={(e) => setQuestionForm((p) => ({ ...p, image_url: e.target.value }))}
+                  placeholder="أو رابط صورة مباشر"
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="flex gap-2 justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQuestionForm(false);
+                    setEditingQuestionId(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-sm"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm"
+                >
+                  حفظ السؤال
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
