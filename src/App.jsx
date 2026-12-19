@@ -590,4 +590,460 @@ export default function App() {
     }
 
     setShowQuestionForm(false);
-    se
+        setEditingQuestionId(null);
+  }
+
+  async function handleDeleteQuestion(qId) {
+    if (!isAdmin || !qId) return;
+    setQuestions((prev) => prev.filter((item) => item.id !== qId));
+    if (supabase) {
+      const { error } = await supabase.from('competition_questions').delete().eq('id', qId);
+      if (error) {
+        setSaveMessage(`تعذر الحذف من Supabase: ${error.message}`);
+        return;
+      }
+    }
+    setSaveMessage('تم حذف السؤال.');
+  }
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6">
+      <div className="max-w-5xl mx-auto space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl md:text-2xl font-extrabold text-white">
+                {settings.title || DEFAULT_COMPETITION_SETTINGS.title}
+              </h1>
+              <p className="text-xs md:text-sm text-slate-400">
+                {settings.subtitle || DEFAULT_COMPETITION_SETTINGS.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-300 border border-emerald-700/50">
+              {supabase ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+              {realtimeStatus}
+            </span>
+
+            {isAdmin ? (
+              <>
+                <button
+                  type="button"
+                  onClick={openNewQuestionModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  إضافة سؤال
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAdmin(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                >
+                  <Lock className="w-4 h-4" />
+                  وضع المديرة نشط (خروج)
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowAdminModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
+              >
+                <Unlock className="w-4 h-4" />
+                دخول المديرة
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetGame}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+            >
+              <RotateCcw className="w-4 h-4" />
+              إعادة ضبط
+            </button>
+          </div>
+        </header>
+
+        {settings.announcement && (
+          <div className="flex items-center gap-2 rounded-xl bg-amber-500/15 border border-amber-400/30 px-4 py-2.5 text-sm text-amber-200">
+            <Radio className="w-4 h-4 shrink-0" />
+            <span>{settings.announcement}</span>
+          </div>
+        )}
+
+        {saveMessage && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900 border border-sky-500/40 px-4 py-2.5 text-sm text-sky-200">
+            <span>{saveMessage}</span>
+            <button type="button" onClick={() => setSaveMessage('')} className="text-xs underline text-slate-300">
+              إخفاء
+            </button>
+          </div>
+        )}
+
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <label className="space-y-1 text-xs text-slate-300">
+            <span className="flex items-center gap-1 font-bold">
+              <Layers className="w-3.5 h-3.5 text-amber-400" />
+              المرحلة
+            </span>
+            <select
+              value={selectedStageNum}
+              onChange={(e) => {
+                setSelectedStageNum(Number(e.target.value));
+                setCurrentIndex(0);
+                setSelectedOption(null);
+              }}
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+            >
+              {stages.map((st) => (
+                <option key={st.stage_number} value={st.stage_number}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1 text-xs text-slate-300">
+            <span className="flex items-center gap-1 font-bold">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+              المادة
+            </span>
+            <select
+              value={selectedSubjectNum}
+              onChange={(e) => {
+                setSelectedSubjectNum(Number(e.target.value));
+                setCurrentIndex(0);
+                setSelectedOption(null);
+              }}
+              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+            >
+              {(currentStage?.subjects || []).map((sub) => (
+                <option key={sub.subject_number} value={sub.subject_number}>
+                  {sub.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="space-y-1 text-xs text-slate-300">
+            <span className="flex items-center gap-1 font-bold">
+              <Repeat className="w-3.5 h-3.5 text-sky-400" />
+              الجولة
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {[1, 2].map((rNum) => (
+                <button
+                  key={rNum}
+                  type="button"
+                  onClick={() => {
+                    setSelectedRoundNum(rNum);
+                    setCurrentIndex(0);
+                    setSelectedOption(null);
+                  }}
+                  className={`rounded-xl py-2 text-sm font-bold border ${
+                    selectedRoundNum === rNum
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-950 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  الجولة {rNum}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3 flex items-center gap-3">
+            <Trophy className="w-5 h-5 text-amber-400" />
+            <div>
+              <div className="text-xs text-slate-400">النقاط</div>
+              <div className="text-lg font-extrabold">{score}</div>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3 flex items-center gap-3">
+            <ShieldCheck className="w-5 h-5 text-emerald-400" />
+            <div>
+              <div className="text-xs text-slate-400">السلسلة</div>
+              <div className="text-lg font-extrabold">{streak}</div>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3 flex items-center gap-3">
+            <Timer className="w-5 h-5 text-sky-400" />
+            <div>
+              <div className="text-xs text-slate-400">الوقت المتبقي</div>
+              <div className="text-lg font-extrabold">{timeLeft} ث</div>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3">
+            <div className="flex justify-between text-xs text-slate-400 mb-1">
+              <span>التقدم</span>
+              <span>{progressPercent}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-full bg-amber-400 transition-all" style={{ width: `${progressPercent}%` }} />
+            </div>
+          </div>
+        </section>
+
+        <main className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+          {activeQuestion ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 font-bold">
+                    {activeQuestion.category}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
+                    {activeQuestion.difficulty}
+                  </span>
+                </div>
+
+                {isAdmin && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditQuestionModal(activeQuestion)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600/20 text-sky-300 border border-sky-500/40"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      تعديل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteQuestion(activeQuestion.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600/20 text-rose-300 border border-rose-500/40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      حذف
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <h2 className="text-lg md:text-xl font-bold leading-relaxed text-white">
+                {activeQuestion.question_text}
+              </h2>
+
+              {activeQuestion.image_url && (
+                <img
+                  src={activeQuestion.image_url}
+                  alt="صورة السؤال"
+                  className="max-h-72 rounded-xl border border-slate-700 object-contain bg-slate-950"
+                />
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {activeQuestion.options.map((opt, idx) => {
+                  const isSelected = selectedOption === idx;
+                  const isCorrect = idx === activeQuestion.correct_index;
+                  let btnStyle = 'bg-slate-950 border-slate-700 hover:border-amber-400 text-slate-100';
+
+                  if (hasAnswered) {
+                    if (isCorrect) btnStyle = 'bg-emerald-950 border-emerald-500 text-emerald-200';
+                    else if (isSelected) btnStyle = 'bg-rose-950 border-rose-500 text-rose-200';
+                  }
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={hasAnswered || !settings.accepting_answers || timeLeft <= 0}
+                      onClick={() => handleSelectOption(idx)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border p-3.5 text-right text-sm font-semibold transition ${btnStyle}`}
+                    >
+                      <span>{opt}</span>
+                      {hasAnswered && isCorrect && <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />}
+                      {hasAnswered && isSelected && !isCorrect && <XCircle className="w-5 h-5 text-rose-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <LifelinesAndWheel
+                question={activeQuestion}
+                onAddTime={(seconds) => setTimeLeft((prev) => prev + seconds)}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTone('lifeline');
+                    setShowHint((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300"
+                >
+                  <Lightbulb className="w-4 h-4" />
+                  {showHint ? 'إخفاء التلميح السريع' : 'تلميح سريع'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNextQuestion}
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950"
+                >
+                  السؤال التالي
+                </button>
+              </div>
+
+              {showHint && (
+                <div className="rounded-xl bg-slate-950 border border-amber-500/30 p-3 text-sm text-amber-200">
+                  {activeQuestion.hint || 'لا يوجد تلميح مسجل لهذا السؤال.'}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="text-center py-10 text-slate-400">لا توجد أسئلة في هذه الجولة حالياً.</div>
+          )}
+        </main>
+
+        {isAdmin && (
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <form
+              onSubmit={handleSaveSettings}
+              className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3"
+            >
+              <h3 className="font-bold text-amber-300 flex items-center gap-2">
+                <Save className="w-4 h-4" />
+                إعدادات المسابقة (للمديرة فقط)
+              </h3>
+              <input
+                type="text"
+                value={settingsDraft.title}
+                onChange={(e) => setSettingsDraft((p) => ({ ...p, title: e.target.value }))}
+                placeholder="عنوان المسابقة"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={settingsDraft.subtitle}
+                onChange={(e) => setSettingsDraft((p) => ({ ...p, subtitle: e.target.value }))}
+                placeholder="الوصف الفرعي"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={settingsDraft.announcement}
+                onChange={(e) => setSettingsDraft((p) => ({ ...p, announcement: e.target.value }))}
+                placeholder="شريط الإعلان"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={settingsDraft.accepting_answers}
+                    onChange={(e) =>
+                      setSettingsDraft((p) => ({ ...p, accepting_answers: e.target.checked }))
+                    }
+                  />
+                  استقبال الإجابات
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  value={settingsDraft.question_duration_sec}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({ ...p, question_duration_sec: e.target.value }))
+                  }
+                  className="w-24 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 text-sm"
+              >
+                حفظ الإعدادات
+              </button>
+            </form>
+
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-4">
+              <form onSubmit={handleSaveStageName} className="space-y-2">
+                <h3 className="font-bold text-emerald-300 text-sm">تعديل اسم المرحلة الحالية</h3>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={stageNameDraft}
+                    onChange={(e) => setStageNameDraft(e.target.value)}
+                    className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-sm font-bold"
+                  >
+                    حفظ
+                  </button>
+                </div>
+              </form>
+
+              <form onSubmit={handleSaveSubjectName} className="space-y-2">
+                <h3 className="font-bold text-sky-300 text-sm">تعديل اسم المادة الحالية</h3>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={subjectNameDraft}
+                    onChange={(e) => setSubjectNameDraft(e.target.value)}
+                    className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2 text-sm font-bold"
+                  >
+                    حفظ
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+        )}
+
+        {showAdminModal && (
+          <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleAdminUnlockSubmit}
+              className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-3"
+            >
+              <h3 className="font-bold text-lg text-amber-300">دخول وضع المديرة</h3>
+              <input
+                type="password"
+                value={adminPassInput}
+                onChange={(e) => setAdminPassInput(e.target.value)}
+                placeholder="أدخلي رمز الإدارة"
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              />
+              {adminError && <p className="text-xs text-rose-400">{adminError}</p>}
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminModal(false);
+                    setAdminError('');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 text-sm"
+                >
+                  إلغاء
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">
+                  دخول
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {showQuestionForm && (
+          <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+            <form
+              onSubmit={handleSaveQuestion}
+              className="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-3 my-auto"
+            >
+              <h3 className="font-bold text-lg text-emerald-300">
+               
